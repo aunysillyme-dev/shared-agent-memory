@@ -1,0 +1,25 @@
+# Transcripts are omitted because this source does not specify their on-disk layout. autoMemoryDirectory requires an explicit sources.yaml override.
+tool: "claude-code"
+lab: "anthropic"
+storage: "local"
+kinds:
+  instructions:
+    default: "on"
+    paths:
+      darwin: ["~/.claude/CLAUDE.md", "{project}/CLAUDE.md", "{project}/.claude/CLAUDE.md"]
+      linux: ["~/.claude/CLAUDE.md", "{project}/CLAUDE.md", "{project}/.claude/CLAUDE.md"]
+      win32: ["~/.claude/CLAUDE.md", "{project}/CLAUDE.md", "{project}/.claude/CLAUDE.md"]
+  learned:
+    default: "on"
+    paths:
+      darwin: ["~/.claude/projects/*/memory/**/*.md"]
+      linux: ["~/.claude/projects/*/memory/**/*.md"]
+      win32: ["~/.claude/projects/*/memory/**/*.md"]
+path_env: "CLAUDE_CONFIG_DIR"
+format: "markdown"
+adapter: "text"
+source_doc: "https://code.claude.com/docs/en/memory"
+verified:
+  version: "documentation snapshot"
+  date: "2026-12-03"
+  by: "shared-agent-memory"

@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import {home} from './helpers.mjs';import {gitleaksScanner} from '../src/adapters/scanners/gitleaks.js';
+test('gitleaks absent means unavailable',t=>{const d=home(t);const previous=process.env.PATH;process.env.PATH='';try{assert.equal(gitleaksScanner(d).available(),false);}finally{process.env.PATH=previous;}});
+test('gitleaks stdin scanning uses a temporary directory and never copies text to disk',async t=>{const d=home(t,'scanner');const tool=d+'/gitleaks';fs.writeFileSync(tool,'#!/bin/sh\nif [ "$1" = "version" ]; then exit 0; fi\ncat > /dev/null\nexit 7\n',{mode:0o700});const previous=process.env.PATH;process.env.PATH=d+':'+previous;try{const scanner=gitleaksScanner(d);assert.ok(scanner.available());assert.equal(await scanner.scan(['synthetic secret input']),'secret');assert.deepEqual(fs.readdirSync(d+'/scanner'),[]);}finally{process.env.PATH=previous;}});

@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawnSync} from 'node:child_process';import {parseYaml} from '../src/lib/yaml.js';
+test('every registered module exists and exports a step function',async()=>{const steps=parseYaml(fs.readFileSync('steps/steps.yaml','utf8')).steps;for(const s of steps){assert.ok(fs.existsSync(s.module),s.module);const exports=await import(path.resolve(s.module));assert.ok(Object.values(exports).some(v=>typeof v==='function'),s.module);}});
+test('the private term override is gitignored',()=>{const r=spawnSync('git',['check-ignore','check/private-terms.local.txt'],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);});

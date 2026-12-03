@@ -1,0 +1,1 @@
+export function alert(checks,devices){const failed=Object.values(checks).filter(v=>!v).length;const stale=devices.filter(d=>d.stale).length;return {ok:failed===0&&stale===0&&devices.length>0,failed,stale,devices:devices.length};}

@@ -1,0 +1,15 @@
+name: Feature request
+description: Propose observable behavior.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+    validations:
+      required: true
+  - type: textarea
+    id: success
+    attributes:
+      label: Observable success check
+    validations:
+      required: true

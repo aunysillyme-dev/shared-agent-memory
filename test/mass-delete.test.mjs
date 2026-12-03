@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {guard} from '../src/server/18-guard.js';
+test('mass-delete guard refuses more than half and more than 20 rows',()=>{const stored=Array.from({length:45},(_,i)=>({ai:'a',path:`/${i}`}));assert.throws(()=>guard({a:stored.slice(0,21).map(f=>f.path)},stored),/MASS_DELETE_REFUSED/);assert.doesNotThrow(()=>guard({a:stored.slice(0,23).map(f=>f.path)},stored));assert.throws(()=>guard({a:[]},stored),/EMPTY_INVENTORY/);});

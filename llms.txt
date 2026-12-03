@@ -1,0 +1,14 @@
+# shared-agent-memory
+
+> Local shared memory for AI coding agents, available over MCP.
+
+## Guides
+
+- [README](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/README.md): Install and use.
+- [Pipeline](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/how-it-works.md): Generated step flow.
+- [Profiles](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/where-is-my-memory.md): Source locations.
+- [Build brief](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/ai-brief.md): Implementation contract.
+
+## Optional
+
+- [Contributing](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/CONTRIBUTING.md): Profiles, adapters and docs.

@@ -1,0 +1,19 @@
+# The inbox path is owned by shared-agent-memory, not a claimed ChatGPT path. Extract the export before copying JSON here. Saved memories are omitted because the source specifies no stable export schema for them.
+tool: "chatgpt"
+lab: "openai"
+storage: "cloud-export"
+kinds:
+  transcripts:
+    default: "off"
+    paths:
+      darwin: ["{inbox}/chatgpt/**/*.json"]
+      linux: ["{inbox}/chatgpt/**/*.json"]
+      win32: ["{inbox}/chatgpt/**/*.json"]
+path_env: null
+format: "json"
+adapter: "chatgpt-export"
+source_doc: "https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data"
+verified:
+  version: "documentation snapshot"
+  date: "2026-12-03"
+  by: "shared-agent-memory"

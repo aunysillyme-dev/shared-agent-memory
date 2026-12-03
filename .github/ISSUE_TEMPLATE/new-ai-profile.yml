@@ -1,0 +1,15 @@
+name: New AI profile
+description: Add a documented memory source.
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and official documentation URL
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Documented paths and synthetic fixture layout
+    validations:
+      required: true

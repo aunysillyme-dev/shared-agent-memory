@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {packed} from './pack-helpers.mjs';
+test('prose: shipped text has plain punctuation and positive headings',()=>{for(const f of packed().files){const content=fs.readFileSync(f.path);if(content.includes(0))continue;const text=content.toString('utf8');assert.ok(!text.includes(String.fromCharCode(0x2014)),f.path);assert.doesNotMatch(text,/^#{1,6}\s+(?:what (?:it|this) is not|limitations|non-goals|what.{0,30}does not|unsupported)\b/im,f.path);}});

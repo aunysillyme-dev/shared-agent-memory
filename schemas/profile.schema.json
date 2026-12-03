@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shared-agent-memory source profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool", "lab", "storage", "kinds", "path_env", "format", "adapter", "source_doc", "verified"],
+  "properties": {
+    "tool": {"type":"string", "pattern":"^[a-z0-9-]+$"},
+    "lab": {"type":"string", "pattern":"^[a-z0-9-]+$"},
+    "storage": {"enum":["local","cloud-export","cloud-none"]},
+    "kinds": {"type":"object", "additionalProperties":false, "properties": {"instructions":{"$ref":"#/$defs/kind"},"learned":{"$ref":"#/$defs/kind"},"transcripts":{"$ref":"#/$defs/transcripts"}}},
+    "path_env": {"type":["string","null"], "pattern":"^[A-Z_]+$"},
+    "format": {"enum":["markdown","json","text"]},
+    "adapter": {"enum":["text","chatgpt-export"]},
+    "source_doc": {"type":"string", "pattern":"^https://"},
+    "verified": {"type":"object","additionalProperties":false,"required":["version","date","by"],"properties":{"version":{"type":"string"},"date":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"by":{"type":"string"}}}
+  },
+  "$defs": {
+    "kind": {"type":"object","additionalProperties":false,"required":["default","paths"],"properties":{"default":{"enum":["on","off"]},"paths":{"type":"object","additionalProperties":false,"properties":{"darwin":{"$ref":"#/$defs/paths"},"linux":{"$ref":"#/$defs/paths"},"win32":{"$ref":"#/$defs/paths"}}}}},
+    "transcripts": {"allOf":[{"$ref":"#/$defs/kind"},{"properties":{"default":{"const":"off"}}}]},
+    "paths": {"type":"array","items":{"type":"string"}}
+  }
+}

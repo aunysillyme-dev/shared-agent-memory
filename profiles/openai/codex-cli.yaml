@@ -1,0 +1,19 @@
+# Learned memory and transcripts are omitted because this source does not specify their on-disk layout.
+tool: "codex-cli"
+lab: "openai"
+storage: "local"
+kinds:
+  instructions:
+    default: "on"
+    paths:
+      darwin: ["~/.codex/AGENTS.md", "~/.codex/AGENTS.override.md", "{project}/AGENTS.md", "{project}/AGENTS.override.md"]
+      linux: ["~/.codex/AGENTS.md", "~/.codex/AGENTS.override.md", "{project}/AGENTS.md", "{project}/AGENTS.override.md"]
+      win32: ["~/.codex/AGENTS.md", "~/.codex/AGENTS.override.md", "{project}/AGENTS.md", "{project}/AGENTS.override.md"]
+path_env: "CODEX_HOME"
+format: "markdown"
+adapter: "text"
+source_doc: "https://learn.chatgpt.com/docs/agent-configuration/agents-md"
+verified:
+  version: "documentation snapshot"
+  date: "2026-12-03"
+  by: "shared-agent-memory"

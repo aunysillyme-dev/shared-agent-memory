@@ -1,0 +1,55 @@
+{
+  "name": "shared-agent-memory",
+  "version": "0.1.0",
+  "description": "Shared memory for AI coding agents, collected locally, scanned for secrets, and searched through MCP.",
+  "type": "module",
+  "bin": {
+    "shared-agent-memory": "bin/shared-agent-memory.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "profiles/",
+    "schemas/",
+    "steps/",
+    "docs/",
+    "scripts/gen-docs.mjs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "llms.txt"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.mjs conformance/*.test.mjs",
+    "typecheck": "tsc --noEmit --checkJs",
+    "docs": "node scripts/gen-docs.mjs",
+    "docs:check": "node scripts/gen-docs.mjs --check"
+  },
+  "dependencies": {
+    "sqlite-vec": "^0.1.9"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "funding": "https://github.com/sponsors/aunysillyme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aunysillyme-dev/shared-agent-memory.git"
+  },
+  "bugs": {
+    "url": "https://github.com/aunysillyme-dev/shared-agent-memory/issues"
+  },
+  "homepage": "https://github.com/aunysillyme-dev/shared-agent-memory#readme",
+  "license": "MIT",
+  "keywords": [
+    "ai",
+    "memory",
+    "mcp",
+    "sqlite-vec",
+    "coding-agents",
+    "local-first"
+  ]
+}

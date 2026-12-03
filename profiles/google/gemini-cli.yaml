@@ -1,0 +1,19 @@
+# Learned memory and transcripts are omitted because this source does not specify their on-disk layout. GEMINI_CLI_HOME is documented in the configuration reference. Instruction paths are also documented at https://geminicli.com/docs/cli/gemini-md/.
+tool: "gemini-cli"
+lab: "google"
+storage: "local"
+kinds:
+  instructions:
+    default: "on"
+    paths:
+      darwin: ["~/.gemini/GEMINI.md", "{project}/GEMINI.md"]
+      linux: ["~/.gemini/GEMINI.md", "{project}/GEMINI.md"]
+      win32: ["~/.gemini/GEMINI.md", "{project}/GEMINI.md"]
+path_env: "GEMINI_CLI_HOME"
+format: "markdown"
+adapter: "text"
+source_doc: "https://geminicli.com/docs/reference/configuration/"
+verified:
+  version: "documentation snapshot"
+  date: "2026-12-03"
+  by: "shared-agent-memory"

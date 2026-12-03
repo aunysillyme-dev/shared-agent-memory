@@ -1,0 +1,12 @@
+node_modules/
+.cache/
+check/*.local.txt
+check/homes/
+*.tgz
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+check/*
+!check/.gitkeep
+/.npm[r]c
