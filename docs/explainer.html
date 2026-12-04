@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How shared-agent-memory works</title>
+<meta name="description" content="An interactive walk through the shared-agent-memory pipeline: collect, scan, embed, store and search.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#141110,#f3ece8);--mute:light-dark(#5d5754,#b5aba6);--line:light-dark(#e6e0dc,#33292400);--rule:light-dark(#e6e0dc,#33292a);--red:light-dark(#ff4a1c,#ff6a43);--redbg:light-dark(#fff1ec,#2a1710);--panel:light-dark(#f6f3f1,#1c1512)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:800;line-height:1.05;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:16ch}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:18px}
+h3{font-size:22px}
+.lede{font-size:18px;max-width:62ch;margin:14px 0 0;color:var(--mute)}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:end}
+.key{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute)}
+.key span{display:flex;align-items:center;gap:8px}
+.sw{width:22px;height:5px;border-radius:3px;background:var(--red)}
+.sw.ink{background:var(--ink)}.sw.dash{background:repeating-linear-gradient(90deg,var(--mute) 0 5px,transparent 5px 9px)}
+.map{margin-top:30px;display:grid;gap:26px}
+.line{display:grid;gap:0;position:relative}
+.line.save{grid-template-columns:repeat(8,minmax(0,1fr))}
+.line.find{grid-template-columns:repeat(8,minmax(0,1fr))}
+.st{position:relative;padding-top:34px;text-align:left;color:inherit;text-decoration:none;display:block}
+.st::before{content:"";position:absolute;top:13px;left:0;right:0;height:6px;background:var(--c,var(--red))}
+.st:first-child::before{left:9px}.st.end::before{right:auto;width:9px}
+.st::after{content:"";position:absolute;top:6px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--bg);border:5px solid var(--c,var(--red))}
+.st b{display:block;font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:800;font-size:19px;line-height:1.1;padding-right:8px}
+.st small{display:block;font-size:13px;color:var(--mute);line-height:1.35;padding-right:10px;margin-top:3px}
+.st:hover b{color:var(--c,var(--red))}
+.find .st{--c:var(--ink)}
+.find .st.watch{--c:var(--mute)}
+.find .st.watch::before{background:repeating-linear-gradient(90deg,var(--mute) 0 7px,transparent 7px 12px)}
+.gap{grid-column:span 5;align-self:center;font-size:14px;color:var(--mute);padding:28px 0 0 12px}
+.steps{border-top:2px solid var(--ink)}
+.step{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr) minmax(0,1fr);gap:28px;padding:22px 0;border-bottom:1px solid var(--rule);scroll-margin-top:16px}
+.step h3{display:flex;gap:10px;align-items:baseline}
+.step h3 i{font-style:normal;width:14px;height:14px;border-radius:50%;border:4px solid var(--c,var(--red));flex:none;transform:translateY(1px)}
+.step.r h3 i{--c:var(--ink)}.step.w h3 i{--c:var(--mute)}
+.lab{font-size:13px;font-weight:600;color:var(--c,var(--red));margin:0 0 4px}
+.step.r .lab,.step.w .lab{--c:var(--ink)}
+.step p{margin:0}
+.step ul{margin:6px 0 0;padding-left:18px}
+.step li{margin:2px 0}
+.part{display:block;font-size:13px;color:var(--mute);margin-top:6px;font-weight:500}
+code{font:14px/1.4 ui-monospace,Menlo,monospace;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px}
+.rule{background:var(--redbg);border-radius:10px;padding:16px 18px}
+.rule b{display:block;font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-size:20px;font-weight:800;margin-bottom:4px}
+.brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:32px;align-items:start}
+.brief p{margin:0 0 14px;max-width:46ch}
+button{font:600 15px "Instrument Sans",sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:12px 18px;min-height:44px;cursor:pointer}
+button:hover{background:var(--red)}button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#ok{font-size:14px;color:var(--mute);margin-left:10px}
+pre{overflow-x:auto;background:var(--panel);border-radius:10px;padding:18px 20px;margin:0;font:13.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:900px){.step{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.step h3{grid-column:1/-1}.brief{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+.head{grid-template-columns:minmax(0,1fr)}.key{flex-direction:row;flex-wrap:wrap;gap:14px}
+.line.save,.line.find{grid-template-columns:minmax(0,1fr)}
+.gap{display:none}
+.st{padding:0 0 18px 36px}
+.st::before{top:0;bottom:0;left:9px;right:auto;width:6px;height:auto}
+.st:first-child::before{top:12px;left:9px}.st.end::before{bottom:auto;height:12px;width:6px}
+.st::after{top:2px;left:2px}
+.find .st.watch::before{background:repeating-linear-gradient(180deg,var(--mute) 0 7px,transparent 7px 12px)}
+.step{grid-template-columns:minmax(0,1fr);gap:12px}}
+.flow{margin:30px 0 0}.flowscroll{overflow-x:auto}.flow svg{display:block;width:100%;min-width:820px;height:auto;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.flow .t text{font-size:14px;font-weight:600}.flow .t text.s{font-size:11.5px;font-weight:400;opacity:.72}.flow .lane text{font-size:11px;font-weight:600;letter-spacing:.08em;opacity:.55}.flow a:hover text{fill:#ff4a1c}.flow figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:70ch}
+.runs{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:28px}
+.runlab{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:800;font-size:20px;margin-right:6px}
+.chip{background:transparent;color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:8px 16px;min-height:42px;font-size:15px}
+.chip:hover{background:var(--ink);color:var(--bg)}.chip.go{background:var(--red);border-color:var(--red);color:#fff}.chip.go:hover{filter:brightness(1.08);background:var(--red)}
+.score{margin-left:auto;display:flex;gap:14px;font-size:14px;color:var(--mute)}.score b{color:var(--ink);font-variant-numeric:tabular-nums;display:inline-block}
+.score .bump b{animation:bump .5s}@keyframes bump{40%{transform:scale(1.6);color:var(--red)}}
+.flow .hit{fill:transparent;cursor:pointer;outline:none}.flow .hit:hover,.flow .hit:focus-visible{fill:#ff4a1c;fill-opacity:.1}
+.flow .hl{fill:#ff4a1c;fill-opacity:.12;stroke:#ff4a1c;stroke-width:3;transition:x .35s,y .35s,width .35s,height .35s;pointer-events:none}
+.pkt{pointer-events:none}.pkt circle{fill:#ff4a1c;stroke:var(--bg);stroke-width:3;transition:fill .3s}
+.pkt text{font-size:13px;font-weight:600;fill:currentColor;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+.pkt.bad circle{fill:#d10000;animation:shake .4s 3}.pkt.fade{opacity:.25;transition:opacity 1s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.stamp{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:800;font-size:24px;fill:#1a9e55;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}.stamp.bad{fill:#ff4a1c;font-size:28px}
+@keyframes pop{from{transform:scale(.2) rotate(-12deg);opacity:0}}
+.panel{margin-top:16px;border-left:5px solid var(--red);background:var(--panel);border-radius:0 10px 10px 0;padding:16px 20px;min-height:128px}
+.panel h3{margin:2px 0 6px}.panel p{margin:0;max-width:75ch}.panel .lab{margin:0}.panel a{display:inline-block;margin-top:8px;font-size:14px;color:var(--red)}
+.qform{display:flex;gap:10px;max-width:640px}.qform input{flex:1;font:16px "Instrument Sans",sans-serif;padding:10px 14px;min-height:44px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+.qform input:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}.chips .chip{font-size:14px;min-height:36px;padding:5px 12px;border-width:1.5px}
+.res{list-style:none;padding:0;margin:0;display:grid;gap:10px;max-width:640px}
+.res li{background:var(--panel);border-radius:10px;padding:12px 16px;animation:pop2 .35s both}.res li:nth-child(2){animation-delay:.08s}.res li:nth-child(3){animation-delay:.16s}
+@keyframes pop2{from{opacity:0;transform:translateY(8px)}}
+.res .tag{display:block;font:12px/1.3 ui-monospace,Menlo,monospace;color:var(--mute);margin-bottom:3px}.res .mt{display:block;font-weight:600}
+.res .bar{display:block;height:5px;border-radius:3px;background:var(--rule);margin-top:8px}.res .bar i{display:block;height:100%;border-radius:3px;background:var(--red)}
+.res .none{color:var(--mute)}.note{font-size:14px;color:var(--mute);margin-top:14px;max-width:640px}
+@media(max-width:760px){.score{margin-left:0;width:100%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+<div class="head">
+<div>
+<h1>One shared memory for all your AIs</h1>
+<p class="lede" style="margin-bottom:6px"><b>shared-agent-memory</b>: run <code>npx shared-agent-memory</code> to set it up. <a href="https://github.com/aunysillyme-dev/shared-agent-memory">Source on GitHub</a>.</p>
+<p class="lede">Every AI tool keeps its own memory files. shared-agent-memory copies them into one searchable store every 3 hours, so any AI can find what another one learned. The original files never change.</p>
+</div>
+</div>
+
+<div class="runs"><span class="runlab">Watch a memory travel</span>
+<button type="button" class="chip go" data-run="save">▶ Save a new memory</button>
+<button type="button" class="chip" data-run="secret">🔑 Sneak in a password</button>
+<button type="button" class="chip" data-run="same">💤 Nothing changed</button>
+<button type="button" class="chip" data-run="ask">🔎 Ask a question</button>
+<span class="score"><span>Saved <b id="c-saved">0</b></span><span>Refused <b id="c-refused">0</b></span><span>Skipped <b id="c-skipped">0</b></span><span>Searches <b id="c-searches">0</b></span></span></div>
+<figure class="flow">
+<div class="flowscroll">
+<svg viewBox="0 0 1160 485" role="img" aria-label="Flowchart: each computer gathers its AI memory files every 3 hours, chunks them and uploads only changed chunks over a private network. The server refuses any batch containing a secret, otherwise embeds and stores it in one database, and sends back a saved list. Any AI can then search that database.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="currentColor" fill-opacity=".045"><rect x="0" y="10" width="1160" height="160" rx="10"/><rect x="0" y="180" width="1160" height="160" rx="10"/><rect x="0" y="350" width="1160" height="130" rx="10"/></g>
+<g class="lane" fill="currentColor"><text x="20" y="34">ON EACH COMPUTER</text><text x="20" y="204">ON THE SERVER (this computer or your private network)</text><text x="20" y="374">WHEN AN AI NEEDS TO REMEMBER</text></g>
+<g fill="none" stroke="currentColor" stroke-width="1.6">
+<rect x="20" y="60" width="120" height="56" rx="8" stroke-dasharray="5 4"/>
+<rect x="170" y="60" width="120" height="56" rx="8"/><rect x="320" y="60" width="120" height="56" rx="8"/><rect x="470" y="60" width="120" height="56" rx="8"/>
+<polygon points="668,54 716,88 668,122 620,88"/>
+<rect x="760" y="60" width="120" height="56" rx="8"/><rect x="1025" y="60" width="115" height="56" rx="8"/>
+<polygon points="820,224 868,258 820,292 772,258"/>
+<rect x="620" y="230" width="120" height="56" rx="8" stroke-dasharray="5 4"/>
+<rect x="895" y="230" width="100" height="56" rx="8"/>
+<rect x="1025" y="230" width="115" height="56" rx="8" stroke="#ff4a1c" stroke-width="2.6"/>
+<rect x="700" y="395" width="180" height="56" rx="8"/><rect x="1025" y="395" width="115" height="56" rx="8"/>
+<rect x="20" y="395" width="260" height="56" rx="8" stroke-dasharray="5 4"/>
+</g>
+<g stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)">
+<line x1="140" y1="88" x2="168" y2="88"/><line x1="290" y1="88" x2="318" y2="88"/><line x1="440" y1="88" x2="468" y2="88"/><line x1="590" y1="88" x2="618" y2="88"/><line x1="716" y1="88" x2="758" y2="88"/>
+<line x1="820" y1="116" x2="820" y2="222"/>
+<line x1="772" y1="258" x2="742" y2="258"/><line x1="868" y1="258" x2="893" y2="258"/><line x1="995" y1="258" x2="1023" y2="258"/>
+<line x1="1082" y1="230" x2="1082" y2="118"/>
+<line x1="1062" y1="395" x2="1062" y2="288"/><line x1="1102" y1="286" x2="1102" y2="393"/>
+<line x1="880" y1="413" x2="1023" y2="413"/><line x1="1025" y1="437" x2="882" y2="437"/>
+</g>
+<g class="t" fill="currentColor" text-anchor="middle">
+<text x="80" y="85">AI memory files</text><text class="s" x="80" y="102">left untouched</text>
+<a href="#s1"><text x="230" y="85">Wake up</text><text class="s" x="230" y="102">timer, every 3h</text></a>
+<a href="#s2"><text x="380" y="85">Gather</text><text class="s" x="380" y="102">read each AI's files</text></a>
+<a href="#s3"><text x="530" y="85">Chunk</text><text class="s" x="530" y="102">split + fingerprint</text></a>
+<text x="668" y="92">Changed?</text><text class="s" x="668" y="142">no: skip it</text><text class="s" x="737" y="80">yes</text>
+<a href="#s4"><text x="820" y="85">Upload</text><text class="s" x="820" y="102">changed chunks only</text></a>
+<a href="#s8"><text x="1082" y="85">Confirm</text><text class="s" x="1082" y="102">save fingerprints</text></a>
+<a href="#s5"><text x="820" y="262">Secrets?</text></a>
+<text x="680" y="255">Refuse batch</text><text class="s" x="680" y="272">nothing saved</text>
+<text class="s" x="757" y="249">found</text><text class="s" x="880" y="249">none</text>
+<a href="#s6"><text x="945" y="255">Embed</text><text class="s" x="945" y="272">text to vectors</text></a>
+<a href="#s7"><text x="1082" y="255">Store</text><text class="s" x="1082" y="272">SQLite + sqlite-vec</text></a>
+<a href="#s9"><text x="1082" y="420">Search</text><text class="s" x="1082" y="437">closest meaning</text></a>
+<a href="#s10"><text x="790" y="420">Any AI</text><text class="s" x="790" y="437">needs to remember</text></a>
+<a href="#s11"><text x="150" y="420">Health check (doctor)</text><text class="s" x="150" y="437">flags a computer quiet for 9h+</text></a>
+<text class="s" x="952" y="405">question</text><text class="s" x="952" y="455">results, read as data only</text>
+</g>
+<g class="t" fill="currentColor"><text class="s" x="828" y="166">over private network</text><text class="s" x="1090" y="160">saved list</text><text class="s" x="1056" y="345" text-anchor="end">query</text><text class="s" x="1108" y="345">matches</text></g>
+</svg>
+</div>
+<figcaption>Read left to right on each computer, then down to the server. A batch with a secret in it is refused whole; everything else lands in one database that any AI can search. Press a run above to watch one memory travel, or click any box.</figcaption>
+</figure>
+<div class="panel" aria-live="polite"><p class="lab" id="pk"></p><h3 id="pt"></h3><p id="pw"></p><a id="pm" href="#s1">Full step details ↓</a></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Try a search</h2>
+<p class="lede" style="margin:0 0 16px">A toy store holding eight memories from four AIs. Ask in your own words. (This toy matches words; the real one matches meaning, so it finds “pet” when you saved “dog”.)</p>
+<form id="q" class="qform"><input id="qi" type="text" aria-label="Your question" placeholder="what package manager do I use?"><button type="submit">Search</button></form>
+<div id="chips" class="chips"></div>
+<ol id="res" class="res"></ol>
+<p class="note">One more memory tried to get in, but it held an API key. The scanner refused it, so no search can ever return it.</p>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Each step, and what happens</h2>
+<div class="steps" id="steps"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Rules that keep it safe</h2>
+<div class="rules">
+<div class="rule"><b>Originals stay put</b>Each AI keeps writing to its own memory files. The store is a copy you can delete and rebuild any time.</div>
+<div class="rule"><b>Two keys</b>A write key for the collector, a read key for search, from SAM_WRITE_KEY and SAM_READ_KEY. Never in config files, logs or URLs.</div>
+<div class="rule"><b>Private network only</b>The server listens on 127.0.0.1 by default. Use --host only for a private network address. No public address.</div>
+<div class="rule"><b>No secrets inside</b>The scanner runs on every upload. If it can't run, nothing is saved.</div>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap brief">
+<div>
+<h2>Hand this to your AI</h2>
+<p>A plain spec of the same pipeline, for an AI that wants to understand or extend it. The full 33-step contract is in <a href="ai-brief.md">ai-brief.md</a>.</p>
+<button id="copy" type="button">Copy the brief</button><span id="ok" aria-live="polite"></span>
+</div>
+<pre id="spec"></pre>
+</div></section>
+
+<script>
+{
+const S=[
+{id:"s1",k:"save",t:"Wake up",what:"A timer starts the collector script on every computer that has AI memory on it. It runs every 3 hours. If the computer was asleep, it runs once when it wakes.",build:["Setup writes a launchd job on macOS, a systemd user timer on Linux, and prints a cron line anywhere else.","Only one collector runs at a time (a lock file)."],part:"Collector script"},
+{id:"s2",k:"save",t:"Gather",what:"The collector reads each AI's memory folder, found through a profile per tool, and makes a list of every memory file it finds.",build:["Profiles live in profiles/<lab>/<tool>.yaml and cite the tool's official docs. Your own sources.yaml wins over them.","Read only. Files over 256 KB, binaries and symlinks are skipped. Transcripts are off by default."],part:"Collector script"},
+{id:"s3",k:"save",t:"Chunk",what:"Each file is split into chunks of about 1,500 characters, breaking at headings or paragraphs. Each file also gets a fingerprint (a SHA-256 hash). If the fingerprint matches last run, the file is unchanged and is not sent again.",build:["Encoding and frontmatter are normalised first.","Fingerprints live in a local state file, never in the AI's folder."],part:"Collector script"},
+{id:"s4",k:"save",t:"Upload",what:"Changed files are sent to one server on your private network, using the write key. Each upload also lists every file the AI has right now, so files you deleted get removed from the store.",build:["Each batch stays under 1 MB and 256 chunks.","The server refuses an empty file list, and a delete of more than half of an AI's files when that is more than 20. That usually means something broke."],part:"Collector, then server"},
+{id:"s5",k:"save",t:"Secret check",what:"Before saving anything, the server scans every chunk and file path for passwords, API keys and tokens. A chunk with a secret is refused. Only the rule name is logged, never the secret itself.",build:["Uses your installed gitleaks, or a smaller built-in pattern scanner. If no scanner can run, every upload is refused.","Refused files are retried next run, after you fix them."],part:"Server"},
+{id:"s6",k:"save",t:"Embed",what:"Each new chunk goes through an embedding model, which turns its meaning into a list of numbers (a vector). Chunks with similar meaning get similar vectors. This is what makes search by meaning work.",build:["Default: nomic-embed-text in a local Ollama, 768 numbers per chunk.","Only new chunks are embedded."],part:"Server"},
+{id:"s7",k:"save",t:"Store",what:"The chunk, its vector and where it came from (which AI, which computer, which file) go into the database. The same text from the same AI is stored once and remembers every place it came from. If two AIs hold the same text, the copies are linked.",build:["One SQLite file with the sqlite-vec extension, written in one transaction.","Privacy tags from privacy-tags.yaml mark sensitive paths or patterns and say which AIs may see them."],part:"Database"},
+{id:"s8",k:"save",t:"Confirm",what:"The server replies with the files that fully saved. The collector updates its fingerprints for those files only. Anything that failed is sent again next run.",build:["The server records when each computer last synced, for the health check."],part:"Collector"},
+{id:"s9",k:"find",t:"Search",what:"Each AI gets one search tool. It sends a question, and the server turns the question into a vector and finds the stored chunks closest in meaning. By default an AI searches its own memories and can widen to another AI's or all of them.",build:["One MCP tool: memory_search(query, scope, k, device). Scope is own, one AI by name, or all.","Uses the read key. Each hit returns the text plus which AI, computer and file it came from."],part:"MCP tool and server"},
+{id:"s10",k:"find",t:"Use with care",what:"Results come back clearly wrapped and labelled as stored data, not instructions. The AI checks the original file before acting on anything it found. Sensitive hits inform the work but aren't repeated back.",build:["Wrap each hit in fixed markers and escape any marker text inside the content so a memory can't fake one.","Tell each AI in its instructions: check your own memory first, then search the shared store."],part:"MCP tool"},
+{id:"s11",k:"watch",t:"Health check",what:"Run doctor any time. It checks Node, sqlite-vec, the scanner, the embedder and the keys, and flags any computer that has not synced in 9 hours.",build:["npx shared-agent-memory doctor"],part:"Server"}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cls={save:"",find:" r",watch:" w"};
+document.getElementById("steps").innerHTML=S.map(s=>`<div class="step${cls[s.k]}" id="${s.id}"><h3><i></i>${esc(s.t)}</h3><div><p class="lab">What happens</p><p>${esc(s.what)}</p></div><div><p class="lab">How to build it</p><ul>${s.build.map(b=>`<li>${esc(b)}</li>`).join("")}</ul><span class="part">Lives in: ${esc(s.part)}</span></div></div>`).join("");
+const spec=`Build a shared memory store for my AI tools.
+
+Goal: copy every AI tool's memory files into one searchable store every 3 hours (shared-agent-memory does this today), so any AI can search what the others learned. Never modify the original memory files.
+
+Parts:
+1. Collector (Node 22+), runs on each computer.
+2. Server (node:http), on 127.0.0.1 or a private network address. No public address.
+3. SQLite with the sqlite-vec extension.
+4. Local embedding model (nomic-embed-text via Ollama).
+5. MCP server exposing memory_search to each AI tool.
+
+Save path:
+${S.filter(s=>s.k==="save").map((s,i)=>`${i+1}. ${s.t}: ${s.what}\n   ${s.build.join("\n   ")}`).join("\n")}
+
+Find path:
+${S.filter(s=>s.k==="find").map((s,i)=>`${i+1}. ${s.t}: ${s.what}\n   ${s.build.join("\n   ")}`).join("\n")}
+
+Health:
+${S.filter(s=>s.k==="watch").map(s=>`- ${s.what}\n  ${s.build.join("\n  ")}`).join("\n")}
+
+Rules:
+- Two keys: write (collector only) and read (search). Load them from the environment, never from files, logs or URLs. The server refuses to start if they match.
+- Never log memory text or keys. Logs hold counts only.
+- Scan every upload with gitleaks or the built-in scanner. No scanner, no save.
+- Build and test one part at a time, with fake memory files first.`;
+document.getElementById("spec").textContent=spec;
+const ok=document.getElementById("ok");
+document.getElementById("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(spec);ok.textContent="Copied"}catch(e){ok.textContent="Select the text and copy it"}});
+/* ---------- interactive flowchart ---------- */
+const svg=document.querySelector(".flow svg"),NS="http://www.w3.org/2000/svg";
+const mk=(t,a={})=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const N={files:[20,60,120,56],wake:[170,60,120,56],gather:[320,60,120,56],chunk:[470,60,120,56],changed:[620,54,96,68],upload:[760,60,120,56],confirm:[1025,60,115,56],secrets:[772,224,96,68],refuse:[620,230,120,56],embed:[895,230,100,56],store:[1025,230,115,56],ai:[700,395,180,56],search:[1025,395,115,56],health:[20,395,260,56]};
+const C=k=>{const[x,y,w,h]=N[k];return[x+w/2,y+h/2]};
+const STEP={wake:"s1",gather:"s2",chunk:"s3",upload:"s4",secrets:"s5",embed:"s6",store:"s7",confirm:"s8",search:"s9",ai:"s10",health:"s11"};
+const EXTRA={files:{t:"AI memory files",what:"Each AI tool writes its own memory files as it works. The pipeline only reads them. Nothing here is ever changed."},changed:{t:"Changed?",what:"The collector compares each file's fingerprint with last run's. Same fingerprint: skip it. New fingerprint: send it.",step:"s3"},refuse:{t:"Refuse batch",what:"If the scanner finds a secret, or can't run at all, the whole upload is refused and nothing is saved. Only the rule name is logged, never the secret.",step:"s5"}};
+const info=k=>EXTRA[k]||(s=>({t:s.t,what:s.what,step:s.id}))(S.find(x=>x.id===STEP[k]));
+const hl=mk("rect",{class:"hl",rx:10,style:"display:none"});
+const stamp=mk("text",{class:"stamp","text-anchor":"middle",style:"display:none"});
+const pkt=mk("g",{class:"pkt",style:"display:none"});
+const dot=mk("circle",{r:10});const plab=mk("text",{y:-17,"text-anchor":"middle"});
+pkt.append(dot,plab);svg.append(hl);
+const P={t:document.getElementById("pt"),w:document.getElementById("pw"),m:document.getElementById("pm"),k:document.getElementById("pk")};
+function show(k,line,kicker){const[x,y,w,h]=N[k];Object.entries({x:x-5,y:y-5,width:w+10,height:h+10}).forEach(([a,v])=>hl.setAttribute(a,v));hl.style.display="";const i=info(k);P.k.textContent=kicker||"What this box does";P.t.textContent=i.t;P.w.textContent=line||i.what;if(i.step){P.m.href="#"+i.step;P.m.style.display=""}else P.m.style.display="none"}
+Object.keys(N).forEach(k=>{const[x,y,w,h]=N[k];const r=mk("rect",{x,y,width:w,height:h,class:"hit",tabindex:0,role:"button","aria-label":info(k).t});const go=()=>{token++;pkt.style.display="none";stamp.style.display="none";show(k)};r.addEventListener("click",go);r.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}});svg.append(r)});
+svg.append(stamp,pkt);
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const place=([x,y])=>pkt.setAttribute("transform",`translate(${x} ${y})`);
+let token=0;
+function move(a,b,my){if(reduce){place(b);return Promise.resolve()}const t0=performance.now(),d=520;return new Promise(res=>{const f=now=>{if(my!==token)return res();let p=Math.min(1,(now-t0)/d);p=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;place([a[0]+(b[0]-a[0])*p,a[1]+(b[1]-a[1])*p]);p<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)})}
+function pop(k,txt,bad){const[x,y]=C(k);stamp.setAttribute("x",x);stamp.setAttribute("y",y-40);stamp.textContent=txt;stamp.classList.toggle("bad",!!bad);stamp.style.display="none";void stamp.getBBox;requestAnimationFrame(()=>stamp.style.display="")}
+const score={saved:0,refused:0,skipped:0,searches:0};
+const bump=k=>{score[k]++;const el=document.getElementById("c-"+k);el.textContent=score[k];el.parentNode.classList.remove("bump");void el.offsetWidth;el.parentNode.classList.add("bump")};
+const lead=[["wake","Hours later the timer fires. The collector wakes up."],["gather","It reads every AI's memory folder. Read only."],["chunk","The file is split into chunks and fingerprinted."]];
+const SC={
+save:{label:"“uses pnpm, not npm”",steps:[["files","Claude learns you use pnpm and writes it into its own memory file."],...lead,["changed","New fingerprint, so this file changed. Off it goes."],["upload","Only the changed chunks travel, over the private network, with the write key."],["secrets","The scanner checks for keys and passwords. All clear."],["embed","The text becomes a vector: its meaning as a list of numbers."],["store","Saved in the one shared database.",()=>pop("store","✓ saved")],["confirm","The server says “saved”, and the collector records the fingerprint so it never resends it.",()=>bump("saved")]],done:"Now every AI can find it."},
+secret:{label:"note with an API key",steps:[["files","Someone pasted an API key into a memory note. Oops."],...lead,["changed","It changed, so it gets sent like anything else."],["upload","Up it goes to the server…"],["secrets","The scanner spots the key. 🚨",()=>pkt.classList.add("bad")],["refuse","Whole batch refused. Nothing saved, and the log only names the rule, never the key.",()=>{pop("refuse","REFUSED",1);bump("refused")}]],done:"The key never reaches the database."},
+same:{label:"same old file",steps:[["files","A memory file nobody has touched since the last run."],...lead,["changed","Same fingerprint as last time. Skipped, nothing sent. That's why runs are cheap.",()=>{pop("changed","skip");bump("skipped");pkt.classList.add("fade")}]],done:"Nothing to do. Back to sleep."},
+ask:{label:"",steps:[["ai","An AI needs to remember something, so it calls its one search tool."],["search","The question becomes a vector too, sent with the read key."],["store","The database finds the stored chunks closest in meaning."],["search","The top matches head back…"],["ai","…wrapped and labelled as data, not instructions. The AI checks the source before acting. Results are in “Try a search” below.",()=>{search(q);bump("searches")}]],done:""}
+};
+let q="";
+async function run(name){const my=++token;const sc=SC[name];if(name==="ask"){q=CHIPS[Math.floor(Math.random()*CHIPS.length)];qi.value=q;plab.textContent="“"+q+"”"}else plab.textContent=sc.label;pkt.classList.remove("bad","fade");stamp.style.display="none";pkt.style.display="";let prev=null,n=0;for(const[k,line,fx]of sc.steps){n++;{const o=-N[k][3]/2;dot.setAttribute("cy",o);plab.setAttribute("y",o-15)}if(my!==token)return;const to=C(k);if(prev)await move(prev,to,my);else place(to);if(my!==token)return;show(k,line,"Step "+n+" of "+sc.steps.length);fx&&fx();prev=to;await sleep(reduce?1800:1500)}if(my===token&&sc.done)P.w.textContent+=" "+sc.done}
+document.querySelectorAll("[data-run]").forEach(b=>b.addEventListener("click",()=>run(b.dataset.run)));
+
+/* ---------- toy search ---------- */
+const MEM=[{ai:"Claude",text:"Uses pnpm, not npm, in every project",tags:"package manager install javascript node tool"},{ai:"Codex",text:"Run the tests before every commit",tags:"testing check git workflow rule"},{ai:"Gemini",text:"Prefers dark mode and big fonts",tags:"theme screen look display colour color style"},{ai:"Claude",text:"The blog deploys from the main branch",tags:"website publish release git site"},{ai:"Grok",text:"Coffee order: oat flat white",tags:"drink cafe favourite favorite milk"},{ai:"Codex",text:"Database backups run nightly at 2am",tags:"backup time schedule night when data"},{ai:"Gemini",text:"Writes in short, plain sentences",tags:"writing tone voice style words"},{ai:"Claude",text:"The dog's name is Biscuit",tags:"pet name animal puppy"}];
+const CHIPS=["what package manager do I use?","favorite drink","what's my pet called?","when do backups run?","how do I like to write?"];
+const STOP=new Set("a an the do i my is what's whats what how when to of in and or me you it are does use called like".split(" "));
+const words=s=>(s.toLowerCase().match(/[a-z0-9]+/g)||[]).map(w=>w.replace(/(ies)$/,"y").replace(/s$/,"")).filter(w=>w&&!STOP.has(w));
+const qi=document.getElementById("qi"),res=document.getElementById("res");
+function search(text){const qw=words(text);const ranked=MEM.map(m=>{const pool=new Set(words(m.text+" "+m.tags));const hit=qw.filter(w=>pool.has(w)).length;return{m,s:qw.length?hit/qw.length:0}}).filter(r=>r.s>0).sort((a,b)=>b.s-a.s).slice(0,3);
+res.innerHTML=ranked.length?ranked.map((r,i)=>`<li><span class="tag">stored data · hit ${i+1} · from ${esc(r.m.ai)}</span><span class="mt">${esc(r.m.text)}</span><span class="bar"><i style="width:${Math.round(25+75*r.s)}%"></i></span></li>`).join(""):`<li class="none">No close match. Try other words.</li>`}
+document.getElementById("q").addEventListener("submit",e=>{e.preventDefault();if(qi.value.trim()){search(qi.value);bump("searches")}});
+document.getElementById("chips").innerHTML=CHIPS.map(c=>`<button type="button" class="chip">${esc(c)}</button>`).join("");
+document.querySelectorAll("#chips .chip").forEach(b=>b.addEventListener("click",()=>{qi.value=b.textContent;search(b.textContent);bump("searches")}));
+show("files");
+}
+</script>
+</body>
+</html>

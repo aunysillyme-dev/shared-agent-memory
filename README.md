@@ -111,6 +111,7 @@ Preview and removal print identical action rows when files stay unchanged. Edite
 
 ## Read next
 
+- [Interactive explainer](docs/explainer.html): watch a memory travel the pipeline. Open the file in a browser.
 - [How it works](docs/how-it-works.md).
 - [Where memory lives](docs/where-is-my-memory.md).
 - [Write a profile](docs/writing-a-profile.md).
