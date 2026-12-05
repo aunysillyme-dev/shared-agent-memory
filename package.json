@@ -15,6 +15,7 @@
     "docs/",
     "!docs/readme/",
     "!docs/shared-agent-memory-trailer.gif",
+    "!docs/shared-agent-memory-trailer.mp4",
     "scripts/gen-docs.mjs",
     "README.md",
     "LICENSE",
