@@ -1,0 +1,33 @@
+name: Tag release
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+permissions:
+  contents: read
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag a new version and start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="$(node -p 'require("./package.json").version')"
+          TAG="v$VER"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "$TAG already exists"
+            exit 0
+          fi
+          grep -q "^## \[$VER\]" CHANGELOG.md
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
