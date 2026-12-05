@@ -1,7 +1,7 @@
 {
   "name": "shared-agent-memory",
   "version": "0.1.0",
-  "description": "Shared memory for AI coding agents, collected locally, scanned for secrets, and searched through MCP.",
+  "description": "Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory",
   "type": "module",
   "bin": {
     "shared-agent-memory": "bin/shared-agent-memory.js"
@@ -13,6 +13,7 @@
     "schemas/",
     "steps/",
     "docs/",
+    "!docs/readme/",
     "scripts/gen-docs.mjs",
     "README.md",
     "LICENSE",
@@ -45,11 +46,34 @@
   "homepage": "https://github.com/aunysillyme-dev/shared-agent-memory#readme",
   "license": "MIT",
   "keywords": [
+    "ai-agents",
+    "ai-memory",
+    "agent-memory",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "claude-code",
+    "codex-cli",
+    "gemini-cli",
+    "sqlite",
+    "sqlite-vec",
+    "vector-search",
+    "semantic-search",
+    "embeddings",
+    "ollama",
+    "local-first",
+    "coding-agents",
+    "developer-tools",
+    "cli",
+    "llm",
     "ai",
     "memory",
-    "mcp",
-    "sqlite-vec",
-    "coding-agents",
-    "local-first"
+    "shared-memory",
+    "rag",
+    "gitleaks",
+    "nomic-embed-text",
+    "chatgpt",
+    "ai-coding",
+    "agents-md"
   ]
 }

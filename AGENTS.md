@@ -24,3 +24,4 @@ Tests use synthetic homes in check/homes/. Never point tests at a real home.
 Do not install companion tools. Print their official commands.
 Do not commit, push, tag or publish without explicit authorization.
 Keep prose short. Avoid em dashes and internal terms.
+README section headings are SVG images in docs/readme/ (Departure Mono outlines, dark and light pairs). A new or renamed section needs a new pair and an anchor with the old slug. The description in package.json, llms.txt, the README lead line and the GitHub About box is one identical string.

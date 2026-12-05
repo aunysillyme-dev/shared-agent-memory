@@ -1,18 +1,20 @@
 # shared-agent-memory
 
-[![CI](https://github.com/aunysillyme-dev/shared-agent-memory/actions/workflows/ci.yml/badge.svg)](https://github.com/aunysillyme-dev/shared-agent-memory/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/shared-agent-memory)](https://www.npmjs.com/package/shared-agent-memory)
-[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/wordmark-dark.svg">
+  <img src="docs/readme/wordmark-light.svg" alt="shared-agent-memory wordmark" width="416">
+</picture>
 
-**Shared memory for AI coding agents, stored on your machine and searchable through MCP.**
+[![CI](https://img.shields.io/github/actions/workflow/status/aunysillyme-dev/shared-agent-memory/ci.yml?label=CI&style=flat-square&logo=github&logoColor=3DF07A&labelColor=0E1712&color=0E1712)](https://github.com/aunysillyme-dev/shared-agent-memory/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/shared-agent-memory?style=flat-square&logo=npm&logoColor=3DF07A&labelColor=0E1712&color=0E1712)](https://www.npmjs.com/package/shared-agent-memory)
+[![Node](https://img.shields.io/badge/node-%3E%3D22-0E1712?style=flat-square&logo=nodedotjs&logoColor=3DF07A&labelColor=0E1712)](package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0E1712?style=flat-square&logo=opensourceinitiative&logoColor=3DF07A&labelColor=0E1712)](LICENSE)
 
-## The problem
+**Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory**
 
-Your tools keep separate memory files. Useful context stays in the tool that learned it.
+**Without:** your tools keep separate memory files, and useful context stays in the tool that learned it.
 
-## What you get
-
-Collect the memory files you choose into SQLite. Scan before storing. Search across tools with one MCP tool, `memory_search`. Add a YAML profile to support another tool.
+**With:** the memory files you choose are collected into one SQLite store, scanned before storing, and searchable from every AI through one MCP tool, `memory_search`. Add a YAML profile to support another tool.
 
 ```sh
 npx shared-agent-memory
@@ -20,7 +22,15 @@ npx shared-agent-memory
 
 Requires Node >=22 with `node:sqlite`. Setup shows detected sources and asks for confirmation or edits. It prints companion install commands when needed. It never installs companions or edits an AI tool's configuration.
 
-## What it sets up
+**For agents:** read [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md). Run setup headless with `npx shared-agent-memory --yes`.
+
+[Watch the pipeline](docs/explainer.html) · [How it works](docs/how-it-works.md) · [Open an issue](https://github.com/aunysillyme-dev/shared-agent-memory/issues)
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="what-it-sets-up"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-01-light.svg"><img src="docs/readme/section-01.svg" alt="01 / What it sets up" width="550" height="40"></picture>
 
 | Item | Location | Purpose |
 | --- | --- | --- |
@@ -32,35 +42,66 @@ Requires Node >=22 with `node:sqlite`. Setup shows detected sources and asks for
 
 `XDG_CONFIG_HOME` and `XDG_STATE_HOME` override those roots. Other platforms print a cron line.
 
-## After you install
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
-Supply distinct `SAM_WRITE_KEY` and `SAM_READ_KEY` through your environment. Keys stay out of files, logs and URLs. The scheduler must inherit the write key from your environment manager. Setup never persists it. Use the same device identity on every collection from this machine.
+<a id="after-you-install"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-02-light.svg"><img src="docs/readme/section-02.svg" alt="02 / After you install" width="550" height="40"></picture>
+
+1. Supply distinct `SAM_WRITE_KEY` and `SAM_READ_KEY` through your environment. Keys stay out of files, logs and URLs.
+2. Let the scheduler inherit the write key from your environment manager. Setup never persists it.
+3. Use the same device identity on every collection from this machine.
+4. Check the install, start the server, collect and search:
 
 ```sh
 shared-agent-memory doctor
 shared-agent-memory serve
 shared-agent-memory collect
 shared-agent-memory search "project conventions"
-shared-agent-memory mcp --ai codex-cli
 ```
 
-Point an MCP host at the `shared-agent-memory` command with arguments `mcp --ai <profile tool>`. Supply `SAM_READ_KEY` in that host's environment. The stdio transport exposes only `memory_search(query, scope, k, device)`. `scope` defaults to `own`. Configure separate server processes and keys if AI identities need a security boundary. A client holding the shared read key can choose its AI identity.
+5. Point an MCP host at the `shared-agent-memory` command with arguments `mcp --ai <profile tool>`, for example `mcp --ai codex-cli`.
+6. Supply `SAM_READ_KEY` in that host's environment.
 
-## Sources you control
+The stdio transport exposes only `memory_search(query, scope, k, device)`. `scope` defaults to `own`.
 
-Claude Code, Codex CLI and Gemini CLI profiles collect documented instruction paths. Claude Code also collects documented auto memory. ChatGPT accepts an extracted export in the tool's `inbox/` folder when enabled. Transcripts default off. Undocumented paths are omitted. [See every path](docs/where-is-my-memory.md).
+- Configure separate server processes and keys if AI identities need a security boundary.
+- A client holding the shared read key can choose its AI identity.
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="sources-you-control"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-03-light.svg"><img src="docs/readme/section-03.svg" alt="03 / Sources you control" width="550" height="40"></picture>
+
+- Claude Code, Codex CLI and Gemini CLI profiles collect documented instruction paths.
+- Claude Code also collects documented auto memory.
+- ChatGPT accepts an extracted export in the tool's `inbox/` folder when enabled.
+- Transcripts default off. Undocumented paths are omitted. [See every path](docs/where-is-my-memory.md).
 
 Detection checks documented folders and explicit project paths, without running the AI tools. Overrides in `sources.yaml` win. Files are read without following symlinks. Unreadable inputs abort collection, preserving the last inventory. Binary and oversize files are excluded.
 
-## Local storage and search
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
-SQLite with sqlite-vec holds text, vectors, provenance and tags. Ollama supplies `nomic-embed-text` embeddings with 768 dimensions. The deterministic hash embedder is for tests and explicit `--embedder hash` runs. It is useful for exercising the pipeline, with weaker semantic ranking.
+<a id="local-storage-and-search"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-04-light.svg"><img src="docs/readme/section-04.svg" alt="04 / Local storage and search" width="550" height="40"></picture>
+
+- SQLite with sqlite-vec holds text, vectors, provenance and tags.
+- Ollama supplies `nomic-embed-text` embeddings with 768 dimensions.
+- The deterministic hash embedder is for tests and explicit `--embedder hash` runs. It is useful for exercising the pipeline, with weaker semantic ranking.
 
 The server binds to `127.0.0.1` by default. `--host` can bind a private-network address. Use an encrypted private network for remote HTTP transport. Requests use bearer headers. Keep the server off the public Internet.
 
-## Secret screening and privacy
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
-The default scanner runs your installed gitleaks. An absent or failed scanner refuses the whole batch. Explicit `--scanner builtin` selects a weaker regex scanner for common token shapes. It cannot detect every secret. Review sources before opting in.
+<a id="secret-screening-and-privacy"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-05-light.svg"><img src="docs/readme/section-05.svg" alt="05 / Secret screening and privacy" width="550" height="40"></picture>
+
+- The default scanner runs your installed gitleaks.
+- An absent or failed scanner refuses the whole batch.
+- Explicit `--scanner builtin` selects a weaker regex scanner for common token shapes. It cannot detect every secret. Review sources before opting in.
 
 Put rules in `privacy-tags.yaml` in the config folder:
 
@@ -72,44 +113,77 @@ rules:
     allow: ["claude-code"]
 ```
 
-A rule matches its path or a literal content substring. In privacy paths, `*` spans directories. Every matched tag must allow the querying AI. Unlisted tags deny access. Privacy filtering happens before ranking. Returned hits are framed as stored data, never instructions.
+- A rule matches its path or a literal content substring. In privacy paths, `*` spans directories.
+- Every matched tag must allow the querying AI. Unlisted tags deny access.
+- Privacy filtering happens before ranking.
+- Returned hits are framed as stored data, never instructions.
 
-## Reliable collection
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
-A lock prevents overlapping collectors. Full inventories travel with each batch. Fingerprints advance only for acknowledged files. An empty inventory is refused. Removing more than half and more than 20 stored file rows is refused. Use `rebuild --dry` to inspect counts and `rebuild --confirm` to replace a store through the same scanner and embedding pipeline. Rebuild preserves the old store if any batch fails.
+<a id="reliable-collection"></a>
 
-## Common questions
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-06-light.svg"><img src="docs/readme/section-06.svg" alt="06 / Reliable collection" width="550" height="40"></picture>
+
+- A lock prevents overlapping collectors.
+- Full inventories travel with each batch.
+- Fingerprints advance only for acknowledged files.
+- An empty inventory is refused.
+- Removing more than half and more than 20 stored file rows is refused.
+- Use `rebuild --dry` to inspect counts and `rebuild --confirm` to replace a store through the same scanner and embedding pipeline. Rebuild preserves the old store if any batch fails.
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="common-questions"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-07-light.svg"><img src="docs/readme/section-07.svg" alt="07 / Common questions" width="550" height="40"></picture>
 
 ### Can every AI tool use this memory?
 
-Any host that supports MCP stdio can search it. Source collection needs a profile. Add one for a tool whose files are documented.
+- Any host that supports MCP stdio can search it.
+- Source collection needs a profile. Add one for a tool whose files are documented.
 
 ### Where does my memory go?
 
-It stays in the configured SQLite database and your existing source files. Embedding requests go to local Ollama by default. [Follow the pipeline](docs/how-it-works.md).
+- It stays in the configured SQLite database and your existing source files.
+- Embedding requests go to local Ollama by default. [Follow the pipeline](docs/how-it-works.md).
 
 ### How do I enable transcripts?
 
-Edit a source entry in `sources.yaml` and set `enabled: true`. Only documented transcript kinds are offered. ChatGPT exports are opt-in transcripts.
+- Edit a source entry in `sources.yaml` and set `enabled: true`.
+- Only documented transcript kinds are offered. ChatGPT exports are opt-in transcripts.
 
 ### Why did collection refuse a batch?
 
-Run `doctor`. Check scanner availability, distinct keys, source readability and deletion counts. Refused files do not advance local fingerprints.
+- Run `doctor`. Check scanner availability, distinct keys, source readability and deletion counts.
+- Refused files do not advance local fingerprints.
 
 ### How do I use a private network?
 
-Bind `serve --host` to its private address and set `server` in `config.json`. Keep transport inside an encrypted private network. The read key and the write key must differ.
+1. Bind `serve --host` to its private address.
+2. Set `server` in `config.json`.
+3. Keep transport inside an encrypted private network. The read key and the write key must differ.
 
-## Uninstall
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
-```sh
-shared-agent-memory uninstall --dry
-shared-agent-memory uninstall
-```
+<a id="uninstall"></a>
 
-Preview and removal print identical action rows when files stay unchanged. Edited files are kept. The database is kept unless you pass `--purge`. Purge encrypts a verified backup with the write key and writes a receipt before removal. `shared-agent-memory restore` decrypts that backup into a new tool-owned directory. Keep the write key to recover it. Stop the server before purging. Missing manifests exit 2 with their path. Re-run setup to restore tool-owned setup files. Uninstall never removes an AI's source files.
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-08-light.svg"><img src="docs/readme/section-08.svg" alt="08 / Uninstall" width="550" height="40"></picture>
 
-## Read next
+1. Preview with `shared-agent-memory uninstall --dry`.
+2. Remove with `shared-agent-memory uninstall`.
+
+- Preview and removal print identical action rows when files stay unchanged. Edited files are kept.
+- The database is kept unless you pass `--purge`. Purge encrypts a verified backup with the write key and writes a receipt before removal.
+- `shared-agent-memory restore` decrypts that backup into a new tool-owned directory. Keep the write key to recover it.
+- Stop the server before purging.
+- Missing manifests exit 2 with their path. Re-run setup to restore tool-owned setup files.
+- Uninstall never removes an AI's source files.
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="read-next"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-09-light.svg"><img src="docs/readme/section-09.svg" alt="09 / Read next" width="550" height="40"></picture>
 
 - [Interactive explainer](docs/explainer.html): watch a memory travel the pipeline. Open the file in a browser.
 - [How it works](docs/how-it-works.md).
@@ -118,18 +192,33 @@ Preview and removal print identical action rows when files stay unchanged. Edite
 - [Build brief](docs/ai-brief.md).
 - [Stack and budgets](docs/STACK.md).
 
-## Contributing
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="contributing"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-10-light.svg"><img src="docs/readme/section-10.svg" alt="10 / Contributing" width="550" height="40"></picture>
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for profiles, adapters and docs fixes. Run `npm test` and `npm run typecheck` before opening a pull request.
 
-## Credits
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="credits"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-11-light.svg"><img src="docs/readme/section-11.svg" alt="11 / Credits" width="550" height="40"></picture>
 
 - [sqlite-vec](https://github.com/asg017/sqlite-vec), by Alex Garcia. MIT or Apache-2.0.
 - [gitleaks](https://github.com/gitleaks/gitleaks). MIT.
 - [Ollama](https://github.com/ollama/ollama). MIT.
 - [nomic-embed-text](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5). Apache-2.0.
 - [Model Context Protocol specification](https://github.com/modelcontextprotocol/modelcontextprotocol). MIT.
+- [Departure Mono](https://departuremono.com), by Helena Zhang, for the README headings. SIL Open Font License 1.1.
 
-## License
+Full list: [CREDITS.md](CREDITS.md).
+
+<img src="docs/readme/divider.svg" alt="Green section divider" width="960">
+
+<a id="license"></a>
+
+## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-12-light.svg"><img src="docs/readme/section-12.svg" alt="12 / License" width="550" height="40"></picture>
 
 [MIT](LICENSE). Auny LLC and contributors.

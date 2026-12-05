@@ -1,6 +1,6 @@
 # shared-agent-memory
 
-> Local shared memory for AI coding agents, available over MCP.
+> Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory.
 
 ## Guides
 
