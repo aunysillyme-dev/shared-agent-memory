@@ -14,6 +14,7 @@
     "steps/",
     "docs/",
     "!docs/readme/",
+    "!docs/shared-agent-memory-trailer.gif",
     "scripts/gen-docs.mjs",
     "README.md",
     "LICENSE",

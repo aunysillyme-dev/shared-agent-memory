@@ -12,6 +12,8 @@
 
 **Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory**
 
+![shared-agent-memory trailer: memory files from Claude Code, Codex CLI and Gemini CLI are collected, scanned and searched over MCP](docs/shared-agent-memory-trailer.gif)
+
 **Without:** your tools keep separate memory files, and useful context stays in the tool that learned it.
 
 **With:** the memory files you choose are collected into one SQLite store, scanned before storing, and searchable from every AI through one MCP tool, `memory_search`. Add a YAML profile to support another tool.
