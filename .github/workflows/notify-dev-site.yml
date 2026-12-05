@@ -1,0 +1,43 @@
+name: Notify aunysillyme.dev
+
+'on':
+  release:
+    types: [published]
+  push:
+    tags: ['v*', '*-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to refresh
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify the dev site
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DEV_SITE_DISPATCH_TOKEN }}
+          DEV_SITE_DEPLOY_HOOK: ${{ secrets.DEV_SITE_DEPLOY_HOOK }}
+          VERSION_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+          TAG_DELETED: ${{ github.event.deleted }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" != tag ]]; then exit 0; fi
+          if [[ "$TAG_DELETED" == true ]]; then exit 0; fi
+          if [[ -n "$GH_TOKEN" ]]; then
+            gh api --method POST repos/aunysillyme/aunysillyme-dev/dispatches \
+              -f event_type=product-release -f "client_payload[repo]=$GITHUB_REPOSITORY" \
+              -f "client_payload[tag]=$VERSION_TAG"
+          elif [[ -n "$DEV_SITE_DEPLOY_HOOK" ]]; then
+            echo '::notice::DEV_SITE_DISPATCH_TOKEN is empty. Using the Vercel deploy hook.'
+            if ! curl --silent --output /dev/null --fail --retry 3 --max-time 30 --request POST "$DEV_SITE_DEPLOY_HOOK"; then
+              echo '::error::The Vercel deploy hook request failed.'
+              exit 1
+            fi
+          else
+            echo '::notice::Dispatch token and deploy hook are empty. The hourly site refresh will pick up this version.'
+          fi
