@@ -4,7 +4,9 @@ import { readFileSync, existsSync } from 'node:fs';
 test('repo floor and pinned workflows', () => {
   const pkg = JSON.parse(readFileSync('package.json'));
   assert.equal(pkg.name, 'shared-agent-memory');
-  assert.equal(pkg.version, '0.1.0');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  assert.match(readFileSync('src/lib/constants.js','utf8'), new RegExp(`VERSION = '${pkg.version.replaceAll('.','\\.')}'`));
+  assert.match(readFileSync('CHANGELOG.md','utf8'), new RegExp(`^## \\[${pkg.version.replaceAll('.','\\.')}\\]`, 'm'));
   assert.equal(pkg.type, 'module');
   assert.ok(pkg.description.startsWith('Shared memory for AI coding agents'));
   assert.ok(pkg.description.length <= 160);
