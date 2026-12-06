@@ -4,7 +4,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
 ### Added
+
+- Releases publish from GitHub Actions with npm provenance.
 
 - Interactive explainer page at `docs/explainer.html`.
 - README in the aunysillyme.dev design: wordmark, numbered section headings, dividers and dark badges.
