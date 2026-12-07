@@ -1,7 +1,32 @@
 import {lock} from '../collector/01-lock.js';
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import {spawnSync} from 'node:child_process';
-import {inspect,removeMatching,removeEmpty} from './removal.js';import {atomicWrite,noLinks,sha256} from '../lib/files.js';import {scheduler,activate} from './scheduler.js';import {demand,SamError} from '../lib/errors.js';
+import {inspect,removeMatching,removeEmpty} from './removal.js';import {atomicWrite,noLinks,readOptional,sha256} from '../lib/files.js';import {scheduler,activate} from './scheduler.js';import {demand,SamError} from '../lib/errors.js';
+import {readPurgeBackup} from './restore.js';
 function allowed(file,config){const p=path.resolve(file);return ['config.json','sources.yaml','privacy-tags.yaml'].some(name=>path.join(config.configDir,name)===p)||scheduler(config,'darwin').files.some(f=>f.path===p)||scheduler(config,'linux').files.some(f=>f.path===p);}
+function createPurgeBackup(config,backupPath,purgeFiles){
+ const entries=purgeFiles.map(({file,hash})=>{
+  const state=inspect(file);
+  demand(state.kind==='file'&&state.hash===hash,'PURGE_SOURCE_CHANGED');
+  return {name:path.basename(file),data:fs.readFileSync(file).toString('base64')};
+ });
+ const plain=Buffer.from(JSON.stringify(entries));
+ const salt=crypto.randomBytes(16),iv=crypto.randomBytes(12);
+ const key=crypto.scryptSync(config.writeKey,salt,32);
+ try{
+  const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+  const encrypted=Buffer.concat([cipher.update(plain),cipher.final()]);
+  atomicWrite(backupPath,JSON.stringify({salt:salt.toString('hex'),iv:iv.toString('hex'),tag:cipher.getAuthTag().toString('hex'),data:encrypted.toString('base64')}));
+ }finally{plain.fill(0);key.fill(0);}
+}
+function verifyPurgeBackup(config,backupPath,purgeFiles){
+ const restored=readPurgeBackup(config,backupPath);
+ for(const {file,hash} of purgeFiles){
+  const entry=restored.find(data=>data.name===path.basename(file));
+  demand(entry,'PURGE_BACKUP_MISMATCH');
+  const data=Buffer.from(entry.data,'base64');
+  try{demand(sha256(data)===hash,'PURGE_BACKUP_MISMATCH');}finally{data.fill(0);}
+ }
+}
 export async function uninstall(config,options={}){
  if(inspect(path.join(config.configDir,'manifest.json')).kind==='missing')return uninstallOwned(config,options);
  if(!options.purge)return uninstallOwned(config,options);
@@ -32,16 +57,24 @@ async function uninstallOwned(config,{dry=false,purge=false,output=console.log,p
  if(dry){output('terminal: complete');return summary;}
  // All unreadable inputs have been rejected. Record intent and filesystem capacity first.
  const receiptPath=path.join(config.stateDir,'uninstall-receipt.json');
- const df=spawnSync('df',['-k',config.stateDir],{encoding:'utf8',timeout:5000,stdio:'pipe'});
+ noLinks(config.stateDir);
+ let receiptVolume=path.resolve(config.stateDir);
+ while(!fs.existsSync(receiptVolume))receiptVolume=path.dirname(receiptVolume);
+ const df=spawnSync('df',['-k',receiptVolume],{encoding:'utf8',timeout:5000,stdio:'pipe'});
  demand(!df.error&&df.status===0,'DF_UNAVAILABLE');
  const receipt={eligible:summary.eligible,bytes:summary.bytes,df:df.stdout,rows:[],backup:null};
- if(purgeFiles.length){
-  const plain=Buffer.from(JSON.stringify(purgeFiles.map(f=>{const state=inspect(f.file);demand(state.kind==='file'&&state.hash===f.hash,'PURGE_SOURCE_CHANGED');return {name:path.basename(f.file),data:fs.readFileSync(f.file).toString('base64')};})));
-  const salt=crypto.randomBytes(16),iv=crypto.randomBytes(12);const key=crypto.scryptSync(config.writeKey,salt,32);const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);const encrypted=Buffer.concat([cipher.update(plain),cipher.final()]);const tag=cipher.getAuthTag();
+ if(purge){
   const backupPath=path.join(config.stateDir,'purge-backup.enc');
-  const packed=JSON.stringify({salt:salt.toString('hex'),iv:iv.toString('hex'),tag:tag.toString('hex'),data:encrypted.toString('base64')});atomicWrite(backupPath,packed);
-  // Prove that this written backup decrypts and matches before removing any source.
-  const backup=JSON.parse(fs.readFileSync(backupPath,'utf8'));const decipher=crypto.createDecipheriv('aes-256-gcm',crypto.scryptSync(config.writeKey,Buffer.from(backup.salt,'hex'),32),Buffer.from(backup.iv,'hex'));decipher.setAuthTag(Buffer.from(backup.tag,'hex'));const restored=Buffer.concat([decipher.update(Buffer.from(backup.data,'base64')),decipher.final()]);demand(sha256(restored)===sha256(plain),'RESTORE_PROOF_FAILED');plain.fill(0);restored.fill(0);key.fill(0);receipt.backup=backupPath;
+  const previous=JSON.parse(readOptional(receiptPath,'null'));
+  if(previous?.backup){
+   demand(previous.backup===backupPath,'INVALID_PURGE_RECEIPT');
+   verifyPurgeBackup(config,backupPath,purgeFiles);
+   receipt.backup=backupPath;
+  }else if(purgeFiles.length){
+   createPurgeBackup(config,backupPath,purgeFiles);
+   verifyPurgeBackup(config,backupPath,purgeFiles);
+   receipt.backup=backupPath;
+  }
  }
  atomicWrite(receiptPath,JSON.stringify(receipt,null,2)+'\n');
  if(manifest.scheduler?.active){

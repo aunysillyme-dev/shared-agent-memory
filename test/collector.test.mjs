@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import http from 'node:http';
 import {home,envFor,configure} from './helpers.mjs';
+import {snapshot} from '../src/collector/collect.js';
 import {lock} from '../src/collector/01-lock.js';import {loadConfig} from '../src/collector/02-load-config.js';import {discover} from '../src/collector/03-discover.js';import {read} from '../src/collector/04-read.js';import {normalize} from '../src/collector/05-normalize.js';import {chunk} from '../src/collector/06-chunk.js';import {fingerprint} from '../src/collector/07-fingerprint.js';import {diff,fileId} from '../src/collector/08-diff.js';import {inventory} from '../src/collector/09-inventory.js';import {reconcile} from '../src/collector/10-reconcile.js';import {pack} from '../src/collector/11-pack.js';import {send} from '../src/collector/12-send.js';import {save,acknowledgedState} from '../src/collector/13-save.js';import {log} from '../src/collector/14-log.js';
 test('01 lock excludes overlap and releases ownership',t=>{const d=home(t);const release=lock(d);assert.throws(()=>lock(d),/COLLECTOR_LOCKED/);release();lock(d)();});
 test('02 config respects XDG and keeps keys in memory',t=>{const d=home(t);const env=envFor(d);const config=loadConfig(env);assert.equal(config.stateDir,d+'/.state/shared-agent-memory');assert.equal(config.writeKey,'synthetic-write');assert.throws(()=>loadConfig({...env,SAM_READ_KEY:env.SAM_WRITE_KEY}),/KEYS_MUST_DIFFER/);});
@@ -20,3 +21,41 @@ test('13 save advances acknowledged files only',t=>{const d=home(t);const a={ai:
 test('14 log contains counts only',()=>assert.equal(log({files:2,chunks:3,batches:1,sent:2,text:'private'}),'{"files":2,"chunks":3,"batches":1,"sent":2}'));
 test('09 inventory retains explicitly disabled AIs as empty inventories',()=>assert.deepEqual({...inventory([{ai:'a',path:'/x'}],[{ai:'a',enabled:true},{ai:'b',enabled:false}])},{a:['/x'],b:[]}));
 test('04 unreadable input aborts instead of sending an incomplete inventory',t=>{const d=home(t);fs.writeFileSync(d+'/a.md','synthetic');const open=fs.openSync;fs.openSync=function(p,...args){if(p===d+'/a.md'){const e=new Error('synthetic unreadable');e.code='EACCES';throw e;}return open(p,...args);};try{assert.throws(()=>read([{ai:'synthetic',pattern:d+'/*.md',enabled:true}]),/UNREADABLE_SOURCE/);}finally{fs.openSync=open;}});
+
+test('03 overrides avoid default sources and collection skips disabled ones', t => {
+  const d = home(t, 'overrides');
+  const selected = d + '/selected.md';
+  const ignored = d + '/ignored.md';
+  const defaultSource = d + '/.claude/CLAUDE.md';
+  fs.mkdirSync(d + '/.claude');
+  for (const file of [selected, ignored, defaultSource]) fs.writeFileSync(file, 'Synthetic text');
+  const overrides = [{ai:'synthetic',pattern:selected,enabled:true}];
+  configure(d, 'http://127.0.0.1:32123', overrides);
+  const config = loadConfig({XDG_CONFIG_HOME:d+'/.config',XDG_STATE_HOME:d+'/.state'},d);
+
+  const lstat = fs.lstatSync;
+  const denied = new Set([defaultSource, ignored]);
+  const mock = t.mock.method(fs, 'lstatSync', (file, ...args) => {
+    if (denied.has(file)) throw Object.assign(new Error('synthetic unreadable'), {code:'EACCES'});
+    return lstat(file, ...args);
+  });
+  try {
+    assert.deepEqual(discover(config, {}).map(s => s.pattern), [selected]);
+    const sources = {sources:[...overrides,{ai:'disabled',pattern:ignored,enabled:false}]};
+    const result = snapshot({...config,sources}, {});
+    assert.deepEqual(result.files.map(f => f.path), [selected]);
+    assert.deepEqual({...result.inventory}, {synthetic:[selected],disabled:[]});
+    denied.add(selected);
+    assert.throws(() => snapshot({...config,sources}, {}), /UNREADABLE_SOURCE/);
+  } finally {
+    mock.mock.restore();
+  }
+});
+
+test('06 chunks preserve a Unicode character at the length boundary', () => {
+  const text = 'a'.repeat(1499) + '🍀' + 'b'.repeat(1499) + '𠮷';
+  const chunks = chunk(text);
+  assert.ok(chunks.every(part => part.length <= 1500 && part.isWellFormed()));
+  assert.equal(chunks.map(part => Buffer.from(part).toString('utf8')).join(''), text);
+  assert.throws(() => chunk('🍀', 1), /INVALID_CHUNK_LIMIT/);
+});

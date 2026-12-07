@@ -4,6 +4,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+
+- Honor setup flags without an explicit command and allow search options on either side of the query.
+- Show selected paths in interactive setup, report unavailable server dependencies in doctor, and allow uninstall after the state directory is removed.
+- Preserve the original backup when retrying an interrupted purge.
+- Respect explicit source overrides, limit glob traversal to matching paths, and keep Unicode characters intact across chunks. Rebuild to refresh text indexed by earlier versions.
+- Return empty searches without embedding, and update local fingerprints after a rebuild.
+- Declare the SQLite-compatible Node versions and test the minimum Node 22 release.
+- Retry release dispatch for a tag already created by the same workflow commit.
+- Document recovery from stale collector and server locks.
+
 ## [0.1.2] - 2026-12-05
 
 ### Added

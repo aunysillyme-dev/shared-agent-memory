@@ -223,7 +223,7 @@ const spec=`Build a shared memory store for my AI tools.
 Goal: copy every AI tool's memory files into one searchable store every 3 hours (shared-agent-memory does this today), so any AI can search what the others learned. Never modify the original memory files.
 
 Parts:
-1. Collector (Node 22+), runs on each computer.
+1. Collector (Node 22.13+ on 22.x, or 23.5+), runs on each computer.
 2. Server (node:http), on 127.0.0.1 or a private network address. No public address.
 3. SQLite with the sqlite-vec extension.
 4. Local embedding model (nomic-embed-text via Ollama).
