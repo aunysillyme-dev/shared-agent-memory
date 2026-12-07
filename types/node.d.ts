@@ -14,3 +14,4 @@ declare module 'node:child_process' { export function spawnSync(...args: any[]):
 declare module 'node:readline/promises' { export function createInterface(...args: any[]): any; }
 
 declare function setInterval(handler: (...args: any[]) => void, timeout?: number): any;
+declare module 'node:util' { export function parseArgs(config: any): { values: Record<string, any>; positionals: string[] }; }

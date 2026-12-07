@@ -13,7 +13,7 @@ Read docs/STACK.md first. JavaScript ESM is the source and the shipped output.
 
 ## Gotchas
 
-Use Node >=22 with node:sqlite and allowExtension enabled.
+Use a Node version in package.json with node:sqlite and allowExtension enabled.
 Only sqlite-vec is a runtime dependency. TypeScript is the only devDependency.
 Ambient Node declarations live in types/node.d.ts to avoid another dependency.
 Steps live in steps/steps.yaml. Keep each module small and test its contract.

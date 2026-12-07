@@ -1,6 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {home} from './helpers.mjs';import {sqliteStore} from '../src/adapters/stores/sqlite-vec.js';import {hashEmbedder} from '../src/adapters/embedders/hash.js';import {builtinScanner} from '../src/adapters/scanners/builtin.js';import {gitleaksScanner} from '../src/adapters/scanners/gitleaks.js';
+import fs from 'node:fs';import {beforeHomeCleanup,home} from './helpers.mjs';import {sqliteStore} from '../src/adapters/stores/sqlite-vec.js';import {hashEmbedder} from '../src/adapters/embedders/hash.js';import {builtinScanner} from '../src/adapters/scanners/builtin.js';import {gitleaksScanner} from '../src/adapters/scanners/gitleaks.js';
 import {authorizeWrite} from '../src/server/15-authorize-write.js';import {validate} from '../src/server/16-validate.js';import {scan} from '../src/server/17-scan.js';import {dedupe} from '../src/server/19-dedupe.js';import {embed,vector} from '../src/server/20-embed.js';import {link} from '../src/server/21-link.js';import {privacy,privacyRules} from '../src/server/22-privacy.js';import {write} from '../src/server/23-write.js';import {remove} from '../src/server/24-remove.js';import {ack} from '../src/server/25-ack.js';import {ingest} from '../src/server/pipeline.js';
+import {serve} from '../src/server/serve.js';
+import {collect} from '../src/collector/collect.js';
+import {rebuild} from '../src/ops/33-rebuild.js';
 const f={ai:'codex-cli',path:'/garden.md',fingerprint:'a'.repeat(64),chunks:['fern']};const batch=()=>({device:'synthetic',inventory:{'codex-cli':['/garden.md']},files:[structuredClone(f)]});
 function context(t){const d=home(t);const store=sqliteStore(d+'/memory.db','hash-v1');t.after(()=>store.close());return {store,embedder:hashEmbedder(),scanner:builtinScanner(),rules:[]};}
 test('15 write authorization accepts only the write key',()=>{assert.ok(authorizeWrite('Bearer write','write'));assert.throws(()=>authorizeWrite('Bearer read','write'),/UNAUTHORIZED/);});
@@ -16,3 +19,54 @@ test('25 acknowledgment follows committed writes',async t=>{const c=context(t);c
 test('embed failure leaves no files or documents',async t=>{const c=context(t);c.embedder={embed:async()=>{throw Error('offline');}};await assert.rejects(()=>ingest(batch(),c),/EMBEDDER_UNAVAILABLE/);assert.deepEqual(c.store.files('synthetic'),[]);});
 test('17 scan catches a token split across chunk boundaries',async()=>{const b=batch();const token=['sk','-proj-','x'.repeat(48)].join('');b.files[0].chunks=[token.slice(0,12),token.slice(12)];await assert.rejects(()=>scan(b,builtinScanner()),/SECRET_DETECTED/);});
 test('17 scan catches a token in an unchanged inventory path',async()=>{const b=batch();b.files=[];b.inventory['codex-cli'].push('/'+['sk','-proj-','x'.repeat(48)].join('')+'.md');await assert.rejects(()=>scan(b,builtinScanner()),/SECRET_DETECTED/);});
+
+test('rebuild keeps later collections in sync after success and after a lost commit reply',async t=>{
+ const dir=home(t,'rebuild-fingerprints');
+ const source=dir+'/memory.md';
+ const config={
+  home:dir,configDir:dir,stateDir:dir,project:dir,database:dir+'/memory.db',device:'fixture-device',
+  readKey:'synthetic-read',writeKey:'synthetic-write',
+  sources:{sources:[{ai:'codex-cli',pattern:source,enabled:true}]}
+ };
+ const server=await serve(config,{port:0,embedder:'hash',scanner:'builtin'});
+ beforeHomeCleanup(t,()=>new Promise(resolve=>server.close(resolve)));
+ config.server='http://127.0.0.1:'+server.address().port;
+ const sync=async()=>JSON.parse(await collect(config,{env:{}})).sent;
+ const request=globalThis.fetch;
+ async function indexed(scope='own'){
+  const response=await request(config.server+'/search',{
+   method:'POST',headers:{authorization:'Bearer synthetic-read','content-type':'application/json'},
+   body:JSON.stringify({query:'memory',scope})
+  });
+  assert.equal(response.status,200);
+  return (await response.json()).hits.map(hit=>hit.data);
+ }
+ fs.writeFileSync(source,'Synthetic memory fern.');
+ assert.equal(await sync(),1);
+ fs.writeFileSync(source,'Synthetic memory oak.');
+ assert.deepEqual(await rebuild(config,{confirm:true,env:{}}),{files:1,chunks:1});
+ assert.deepEqual(await indexed(),['Synthetic memory oak.']);
+ fs.writeFileSync(source,'Synthetic memory fern.');
+ assert.equal(await sync(),1);
+ assert.deepEqual(await indexed(),['Synthetic memory fern.']);
+
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const response=await request(url,options);
+  if(String(url).endsWith('/commit')){
+   assert.equal(response.status,200);
+   await response.json();
+   throw Error('Synthetic lost reply after commit');
+  }
+  return response;
+ });
+ fs.writeFileSync(source,'Synthetic memory ash.');
+ const extra=dir+'/second.md';
+ fs.writeFileSync(extra,'Synthetic memory birch.');
+ config.sources.sources.push({ai:'claude-code',pattern:extra,enabled:true});
+ await assert.rejects(()=>rebuild(config,{confirm:true,env:{}}),/SERVER_UNAVAILABLE/);
+ assert.deepEqual((await indexed('all')).sort(),['Synthetic memory ash.','Synthetic memory birch.']);
+ config.sources.sources.pop();
+ fs.writeFileSync(source,'Synthetic memory fern.');
+ assert.equal(await sync(),1);
+ assert.deepEqual(await indexed('all'),['Synthetic memory fern.']);
+});

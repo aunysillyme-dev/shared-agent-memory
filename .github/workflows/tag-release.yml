@@ -24,10 +24,13 @@ jobs:
         run: |
           VER="$(node -p 'require("./package.json").version')"
           TAG="v$VER"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
-            echo "$TAG already exists"
+          tagged_commit="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha' 2>/dev/null || true)"
+          if [ -n "$tagged_commit" ] && [ "$tagged_commit" != "$GITHUB_SHA" ]; then
+            echo "$TAG already exists for another commit"
             exit 0
           fi
           grep -q "^## \[$VER\]" CHANGELOG.md
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          if [ -z "$tagged_commit" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          fi
           gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"

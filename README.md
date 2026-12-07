@@ -7,7 +7,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/aunysillyme-dev/shared-agent-memory/ci.yml?label=CI&style=flat-square&logo=github&logoColor=3DF07A&labelColor=0E1712&color=0E1712)](https://github.com/aunysillyme-dev/shared-agent-memory/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/shared-agent-memory?style=flat-square&logo=npm&logoColor=3DF07A&labelColor=0E1712&color=0E1712)](https://www.npmjs.com/package/shared-agent-memory)
-[![Node](https://img.shields.io/badge/node-%3E%3D22-0E1712?style=flat-square&logo=nodedotjs&logoColor=3DF07A&labelColor=0E1712)](package.json)
+[![Node](https://img.shields.io/badge/node-%3E%3D22.13.0-0E1712?style=flat-square&logo=nodedotjs&logoColor=3DF07A&labelColor=0E1712)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0E1712?style=flat-square&logo=opensourceinitiative&logoColor=3DF07A&labelColor=0E1712)](LICENSE)
 
 **Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory**
@@ -22,7 +22,7 @@
 npx shared-agent-memory
 ```
 
-Requires Node >=22 with `node:sqlite`. Setup shows detected sources and asks for confirmation or edits. It prints companion install commands when needed. It never installs companions or edits an AI tool's configuration.
+Requires Node 22.13.0 or newer on the 22.x line, or Node 23.5.0 and later, with `node:sqlite`. Setup shows detected sources and asks for confirmation or edits. It prints companion install commands when needed. It never installs companions or edits an AI tool's configuration.
 
 **For agents:** read [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md). Run setup headless with `npx shared-agent-memory --yes`.
 
@@ -61,6 +61,8 @@ shared-agent-memory serve
 shared-agent-memory collect
 shared-agent-memory search "project conventions"
 ```
+
+For a search term that starts with a dash, use `shared-agent-memory search -- "--example"`.
 
 5. Point an MCP host at the `shared-agent-memory` command with arguments `mcp --ai <profile tool>`, for example `mcp --ai codex-cli`.
 6. Supply `SAM_READ_KEY` in that host's environment.
@@ -126,12 +128,12 @@ rules:
 
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-06-light.svg"><img src="docs/readme/section-06.svg" alt="06 / Reliable collection" width="550" height="40"></picture>
 
-- A lock prevents overlapping collectors.
+- A lock prevents overlapping collectors. If an interrupted process leaves `COLLECTOR_LOCKED` or `SERVER_LOCKED`, pause scheduled collection and stop the tool's processes using that state directory. The relevant `collector.lock` or `server.lock` file in the state directory records its owner's PID. Remove the lock only after verifying it has no live owner, then restart the tool.
 - Full inventories travel with each batch.
 - Fingerprints advance only for acknowledged files.
 - An empty inventory is refused.
 - Removing more than half and more than 20 stored file rows is refused.
-- Use `rebuild --dry` to inspect counts and `rebuild --confirm` to replace a store through the same scanner and embedding pipeline. Rebuild preserves the old store if any batch fails.
+- Use `rebuild --dry` to inspect counts and `rebuild --confirm` to replace a store through the same scanner and embedding pipeline. Rebuild preserves the old store if any batch fails. Rebuild after upgrading if an earlier version indexed text with characters corrupted at a chunk boundary.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 

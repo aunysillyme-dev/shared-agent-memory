@@ -10,9 +10,22 @@ export async function doctor(config,options={}){
    try{devices=freshness(db.prepare('SELECT device,acknowledged FROM devices').all());storeIdentity=db.prepare('SELECT value FROM meta WHERE key=?').get('embedder')?.value===embedder.id;}finally{db.close();}
   }
  }catch{storeIdentity=false;}
- const checks={node:Number(process.versions.node.split('.')[0])>=22,sqlite,storeIdentity,scanner:scanner.available(),embedder:await embedder.available(),keys:!!config.writeKey&&!!config.readKey&&config.writeKey!==config.readKey};
- let server=false;
- if(config.readKey)try{const health=await request(config.server,'/health',config.readKey);devices=health.freshness;server=true;}catch{}
- checks.server=server;
+ const [major,minor]=process.versions.node.split('.').map(Number);
+ const node=major>23||(major===23&&minor>=5)||(major===22&&minor>=13);
+ const checks={node,sqlite,storeIdentity,scanner:scanner.available(),embedder:await embedder.available(),keys:!!config.writeKey&&!!config.readKey&&config.writeKey!==config.readKey};
+ checks.server=false;
+ checks.serverScanner=false;
+ checks.serverEmbedder=false;
+ if(config.readKey){
+  try{
+   const health=await request(config.server,'/health',config.readKey);
+   if(Array.isArray(health?.freshness)&&typeof health.scanner==='boolean'&&typeof health.embedder==='boolean'){
+    devices=health.freshness;
+    checks.server=true;
+    checks.serverScanner=health.scanner;
+    checks.serverEmbedder=health.embedder;
+   }
+  }catch{}
+ }
  return {checks,freshness:devices,summary:alert(checks,devices)};
 }

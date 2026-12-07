@@ -2,7 +2,7 @@ import path from 'node:path';
 import { lock } from './01-lock.js';import { discover } from './03-discover.js';import { read } from './04-read.js';import { normalize } from './05-normalize.js';import { chunk } from './06-chunk.js';import { fingerprint } from './07-fingerprint.js';import { diff } from './08-diff.js';import { inventory } from './09-inventory.js';import { reconcile } from './10-reconcile.js';import { pack } from './11-pack.js';import { send,request } from './12-send.js';import { acknowledgedState,save } from './13-save.js';import { log } from './14-log.js';
 import { readOptional } from '../lib/files.js';import { demand } from '../lib/errors.js';
 export function snapshot(config,env=process.env) {
- const sources=discover(config,env);
+ const sources=discover(config,env,{checkPresence:false});
  const files=read(sources).map(f=>({ai:f.ai,path:f.path,fingerprint:fingerprint(f.bytes),chunks:chunk(normalize(f.bytes,f.adapter))}));
  return {files,inventory:inventory(files,sources)};
 }

@@ -23,8 +23,8 @@ steps:
     what: "Discover memory through source profiles"
     input: "Profiles and user overrides"
     output: "Selected sources"
-    rules: "Overrides win; transcripts default off"
-    failure: "Stop on invalid profiles or unreadable source roots"
+    rules: "Explicit overrides replace defaults; collection probes enabled source paths; transcripts default off"
+    failure: "Stop on invalid profiles or unreadable selected roots"
     module: "src/collector/03-discover.js"
   - id: 4
     group: "collector"
@@ -32,7 +32,7 @@ steps:
     what: "Read source files without modifying them"
     input: "Selected paths"
     output: "Capped text file records"
-    rules: "Skip binaries and symlinks; abort on unreadable inputs"
+    rules: "Traverse only directories the pattern can match; skip binaries and symlinks; abort on unreadable inputs"
     failure: "Preserve state and do not send an inventory"
     module: "src/collector/04-read.js"
   - id: 5
@@ -50,7 +50,7 @@ steps:
     what: "Split text at headings or paragraphs"
     input: "Normalized text"
     output: "Ordered chunks"
-    rules: "Target 1500 characters; preserve all non-frontmatter text"
+    rules: "Cap chunks at 1500 UTF-16 code units; preserve complete Unicode characters and all non-frontmatter text"
     failure: "Stop on invalid text"
     module: "src/collector/06-chunk.js"
   - id: 7
@@ -239,7 +239,7 @@ steps:
     what: "Embed the search query"
     input: "Validated query and embedder"
     output: "Query vector"
-    rules: "Use the same embedder identity as stored vectors"
+    rules: "Use the same embedder identity as stored vectors; skip embedding when no candidates are visible"
     failure: "Return a safe embedding error"
     module: "src/search/27-embed-query.js"
   - id: 28
@@ -248,7 +248,7 @@ steps:
     what: "Filter by scope and privacy tags"
     input: "Provenance, AI, device and scope"
     output: "Visible candidates"
-    rules: "Default to own scope; every tag must permit the querying AI"
+    rules: "Filter before embedding; default to own scope; every tag must permit the querying AI"
     failure: "Return no hidden candidates"
     module: "src/search/28-filter.js"
   - id: 29
@@ -258,7 +258,7 @@ steps:
     input: "Visible candidates and query vector"
     output: "Nearest hits"
     rules: "Filter before ranking; bound k"
-    failure: "Return an empty result for an empty store"
+    failure: "Return an empty result when no candidates are visible"
     module: "src/search/29-rank.js"
   - id: 30
     group: "search"
@@ -293,6 +293,6 @@ steps:
     what: "Rebuild the full store safely"
     input: "Confirmed full collection and store"
     output: "Replaced index"
-    rules: "Preview counts; preserve the old store until the replacement is complete"
+    rules: "Preview counts; preserve the old store until the replacement is complete; invalidate local fingerprints before commit; retain both inventories until acknowledgment"
     failure: "Keep the previous store on failure"
     module: "src/ops/33-rebuild.js"

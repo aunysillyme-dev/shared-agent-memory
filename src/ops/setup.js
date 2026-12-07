@@ -1,12 +1,14 @@
 import fs from 'node:fs';import path from 'node:path';import {createInterface} from 'node:readline/promises';
 import {discover} from '../collector/03-discover.js';import {atomicWrite,ensureDir,readOptional,sha256,noLinks} from '../lib/files.js';import {scheduler,activate} from './scheduler.js';import {adapters} from '../server/serve.js';import {demand} from '../lib/errors.js';
 function missingParents(dir){const result=[];let p=dir;while(!fs.existsSync(p)){result.push(p);const next=path.dirname(p);if(next===p)break;p=next;}return result.reverse();}
-export async function setup(config,{yes=false,noActivate=false,platform=process.platform,output=console.log,input=process.stdin,embedder:embedderName='ollama',scanner:scannerName='gitleaks'}={}){
+export async function setup(config,{yes=false,noActivate=false,platform=process.platform,output=console.log,input=process.stdin,env=process.env,embedder:embedderName='ollama',scanner:scannerName='gitleaks'}={}){
  const manifestPath=path.join(config.configDir,'manifest.json');const previous=JSON.parse(readOptional(manifestPath,'null'));
- let sources=discover(config).map(({present,...s})=>({...s,enabled:s.enabled&&present}));
+ let sources=discover(config,env).map(({present,...s})=>({...s,enabled:s.enabled&&present}));
  output(JSON.stringify({detected:sources.length,enabled:sources.filter(s=>s.enabled).length}));
  if(!yes){
-  demand(input.isTTY,'SETUP_NEEDS_TERMINAL_OR_YES');const rl=createInterface({input,output:process.stdout});
+  demand(input.isTTY,'SETUP_NEEDS_TERMINAL_OR_YES');
+  output(JSON.stringify(sources.map(({ai,kind,pattern,adapter,enabled}) => ({ai,kind,pattern,adapter,enabled})),null,2));
+  const rl=createInterface({input,output:process.stdout});
   try{
    let answer=await rl.question('Write this setup? [y/e to edit/N] ');
    if(answer.trim().toLowerCase()==='e'){const edited=await rl.question('Enter sources as a JSON array: ');sources=JSON.parse(edited);demand(Array.isArray(sources),'INVALID_SOURCES');output(JSON.stringify({sources:sources.length,enabled:sources.filter(s=>s.enabled).length}));answer=await rl.question('Write this setup? [y/N] ');}

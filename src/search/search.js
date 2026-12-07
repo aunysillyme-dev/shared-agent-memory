@@ -8,4 +8,11 @@ export function validateQuery(input){
  demand(device===undefined||typeof device==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(device),'INVALID_DEVICE');
  return {query,scope,k,device,ai};
 }
-export async function search(input,{store,embedder,rules}){const q=validateQuery(input);const vector=await embedQuery(q.query,embedder);return frame(rank(store,filter(store.candidates(),q,rules),vector,q.k));}
+export async function search(input,{store,embedder,rules}){
+ const query=validateQuery(input);
+ if(!filter(store.candidates(),query,rules).length)return frame([]);
+ const vector=await embedQuery(query.query,embedder);
+ // Read again because a collection can replace candidates during embedding.
+ const candidates=filter(store.candidates(),query,rules);
+ return frame(rank(store,candidates,vector,query.k));
+}
