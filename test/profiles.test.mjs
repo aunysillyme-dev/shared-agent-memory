@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import path from 'node:path';
 import {home} from './helpers.mjs';
 import {loadProfiles,validateSchema} from '../src/profiles/loader.js';import {detect,matchFiles} from '../src/profiles/detect.js';
+import {SOURCE_LIMITS,sourceWalkBudget} from '../src/collector/source-limits.js';
 const profiles=loadProfiles();
 test('profiles validate and fixtures follow documented layouts',()=>{
  assert.equal(profiles.length,4);
@@ -31,12 +32,12 @@ test('source globs descend only where the pattern can match', t => {
   fs.writeFileSync(nested + '/sample/memory/deeper/child.md', 'Synthetic nested fixture');
   fs.writeFileSync(nested + '/sample/not-memory.md', 'Synthetic outside fixture');
 
-  const readdir = fs.readdirSync;
-  const mock = t.mock.method(fs, 'readdirSync', (dir, ...args) => {
+  const opendir = fs.opendirSync;
+  const mock = t.mock.method(fs, 'opendirSync', (dir, ...args) => {
     if (dir === shallow + '/folder.md' || dir === nested + '/sample/ignored') {
       throw Object.assign(new Error('synthetic unreadable directory'), {code:'EACCES'});
     }
-    return readdir(dir, ...args);
+    return opendir(dir, ...args);
   });
   try {
     assert.deepEqual(matchFiles(shallow + '/*.md'), [shallow + '/top.md']);
@@ -48,4 +49,15 @@ test('source globs descend only where the pattern can match', t => {
   } finally {
     mock.mock.restore();
   }
+});
+
+test('recursive source traversal caps depth and counts even unmatched entries', t => {
+  const d = home(t, 'walk-budget');
+  fs.mkdirSync(d + '/' + 'a/'.repeat(SOURCE_LIMITS.depth + 1), {recursive:true});
+  assert.throws(() => matchFiles(d + '/**/*.md'), /SOURCE_LIMIT_EXCEEDED/);
+
+  fs.writeFileSync(d + '/ignored.txt', 'Synthetic ignored input');
+  const budget = sourceWalkBudget();
+  budget.entries = SOURCE_LIMITS.directoryEntries - 1;
+  assert.throws(() => matchFiles(d + '/*.md', budget), /SOURCE_LIMIT_EXCEEDED/);
 });

@@ -23,7 +23,7 @@ steps:
     what: "Discover memory through source profiles"
     input: "Profiles and user overrides"
     output: "Selected sources"
-    rules: "Explicit overrides replace defaults; collection probes enabled source paths; transcripts default off"
+    rules: "Explicit overrides replace defaults; apply traversal budgets to selected sources; transcripts default off"
     failure: "Stop on invalid profiles or unreadable selected roots"
     module: "src/collector/03-discover.js"
   - id: 4
@@ -32,7 +32,7 @@ steps:
     what: "Read source files without modifying them"
     input: "Selected paths"
     output: "Capped text file records"
-    rules: "Traverse only directories the pattern can match; skip binaries and symlinks; abort on unreadable inputs"
+    rules: "Require trusted, link-free ancestors; bound traversal and read bytes; abort on untrusted or unreadable inputs"
     failure: "Preserve state and do not send an inventory"
     module: "src/collector/04-read.js"
   - id: 5
@@ -95,7 +95,7 @@ steps:
     what: "Pack batches within the byte and chunk caps"
     input: "Changed files and full inventory"
     output: "Complete-file batches"
-    rules: "Keep each file atomic; every batch carries full inventory"
+    rules: "Keep each file atomic; every batch carries full inventory; bound total upload bytes"
     failure: "Reject a file or inventory too large for a batch"
     module: "src/collector/11-pack.js"
   - id: 12
@@ -104,7 +104,7 @@ steps:
     what: "Send batches with the write key"
     input: "Packed batches"
     output: "Server acknowledgments"
-    rules: "Use bearer headers; never put a key in a URL; timeout requests"
+    rules: "Verify the TLS peer or private socket before sending bearer headers; time out requests"
     failure: "Keep unacknowledged fingerprints unchanged"
     module: "src/collector/12-send.js"
   - id: 13
@@ -140,7 +140,7 @@ steps:
     what: "Validate the batch schema and limits"
     input: "JSON body"
     output: "Validated batch"
-    rules: "Reject unknown fields, oversized payloads and mismatched inventory"
+    rules: "Limit requests before reading bodies; reject unknown fields, oversized payloads and mismatched inventory"
     failure: "Refuse the whole batch"
     module: "src/server/16-validate.js"
   - id: 17
@@ -176,7 +176,7 @@ steps:
     what: "Embed new chunks"
     input: "Unique unseen texts and embedder"
     output: "Vectors"
-    rules: "Require finite normalized vectors with 768 dimensions"
+    rules: "Use a trusted embedding endpoint; require finite normalized vectors with 768 dimensions"
     failure: "Write nothing on embedder failure"
     module: "src/server/20-embed.js"
   - id: 21
@@ -203,7 +203,7 @@ steps:
     what: "Write the batch in one transaction"
     input: "Vectors, links and deletion plan"
     output: "Committed rows"
-    rules: "Rollback every write if any statement fails"
+    rules: "Enforce corpus quotas in the transaction; roll back on failure"
     failure: "Keep the previous store intact"
     module: "src/server/23-write.js"
   - id: 24
@@ -257,7 +257,7 @@ steps:
     what: "Rank by cosine distance"
     input: "Visible candidates and query vector"
     output: "Nearest hits"
-    rules: "Filter before ranking; bound k"
+    rules: "Filter before ranking; bound k and hydrate only final hits"
     failure: "Return an empty result when no candidates are visible"
     module: "src/search/29-rank.js"
   - id: 30
@@ -293,6 +293,6 @@ steps:
     what: "Rebuild the full store safely"
     input: "Confirmed full collection and store"
     output: "Replaced index"
-    rules: "Preview counts; preserve the old store until the replacement is complete; invalidate local fingerprints before commit; retain both inventories until acknowledgment"
+    rules: "Preview counts; preserve the old store until a quota-checked replacement is complete; discard orphaned staging files"
     failure: "Keep the previous store on failure"
     module: "src/ops/33-rebuild.js"

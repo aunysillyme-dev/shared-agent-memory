@@ -2,6 +2,7 @@ import {lock} from '../collector/01-lock.js';
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import {spawnSync} from 'node:child_process';
 import {inspect,removeMatching,removeEmpty} from './removal.js';import {atomicWrite,noLinks,readOptional,sha256} from '../lib/files.js';import {scheduler,activate} from './scheduler.js';import {demand,SamError} from '../lib/errors.js';
 import {readPurgeBackup} from './restore.js';
+import {discardRebuildArtifacts,listRebuildArtifacts} from './rebuild-artifacts.js';
 function allowed(file,config){const p=path.resolve(file);return ['config.json','sources.yaml','privacy-tags.yaml'].some(name=>path.join(config.configDir,name)===p)||scheduler(config,'darwin').files.some(f=>f.path===p)||scheduler(config,'linux').files.some(f=>f.path===p);}
 function createPurgeBackup(config,backupPath,purgeFiles){
  const entries=purgeFiles.map(({file,hash})=>{
@@ -43,6 +44,7 @@ async function uninstallOwned(config,{dry=false,purge=false,output=console.log,p
  const actions=[];
  for(const f of manifest.files){const state=inspect(f.path);actions.push({file:f.path,hash:f.sha256,action:state.kind==='missing'?'missing':state.kind==='file'&&state.hash===f.sha256?'remove':'keep edited',size:state.size});}
  const purgeFiles=[];
+ const rebuildFiles=purge?listRebuildArtifacts(config.stateDir):[];
  if(purge){
   for(const name of ['memory.db','memory.db-wal','memory.db-shm','fingerprints.json']){
    const file=path.join(config.stateDir,name);const state=inspect(file);
@@ -52,8 +54,9 @@ async function uninstallOwned(config,{dry=false,purge=false,output=console.log,p
   demand(config.writeKey,'PURGE_REQUIRES_WRITE_KEY');
  }
  const eligible=actions.filter(a=>a.action==='remove');
- const summary={eligible:eligible.length+purgeFiles.length,bytes:eligible.reduce((n,f)=>n+f.size,0)+purgeFiles.reduce((n,f)=>n+f.size,0)};
+ const summary={eligible:eligible.length+purgeFiles.length+rebuildFiles.length,bytes:eligible.reduce((n,f)=>n+f.size,0)+purgeFiles.reduce((n,f)=>n+f.size,0)+rebuildFiles.reduce((n,f)=>n+f.size,0)};
  output(JSON.stringify(summary));for(const a of actions)output(`${a.action}: ${a.file}`);for(const f of purgeFiles)output(`purge: ${f.file}`);
+ for(const f of rebuildFiles)output(`discard interrupted rebuild: ${path.join(config.stateDir,f.name)}`);
  if(dry){output('terminal: complete');return summary;}
  // All unreadable inputs have been rejected. Record intent and filesystem capacity first.
  const receiptPath=path.join(config.stateDir,'uninstall-receipt.json');
@@ -77,6 +80,11 @@ async function uninstallOwned(config,{dry=false,purge=false,output=console.log,p
   }
  }
  atomicWrite(receiptPath,JSON.stringify(receipt,null,2)+'\n');
+ if(purge){
+  // Staging is uncommitted. Restore handles the verified backup of committed state.
+  const discarded=discardRebuildArtifacts(config.stateDir,{expected:rebuildFiles});
+  if(discarded){receipt.rows.push({action:'discarded interrupted rebuild',count:discarded});atomicWrite(receiptPath,JSON.stringify(receipt,null,2)+'\n');}
+ }
  if(manifest.scheduler?.active){
   const expected=scheduler(config,platform);demand(manifest.scheduler.kind===expected.kind&&manifest.scheduler.files.every(f=>expected.files.some(e=>e.path===f.path)),'INVALID_SCHEDULER_MANIFEST');
   // Disable the fixed tool label. Preserve any edited scheduler file.
@@ -84,6 +92,7 @@ async function uninstallOwned(config,{dry=false,purge=false,output=console.log,p
  }
  for(const action of actions){if(action.action==='remove'){const status=removeMatching(action.file,action.hash);receipt.rows.push({action:status});}else receipt.rows.push({action:action.action});atomicWrite(receiptPath,JSON.stringify(receipt,null,2)+'\n');}
  for(const f of purgeFiles){const status=removeMatching(f.file,f.hash);demand(status==='removed','PURGE_SOURCE_CHANGED');receipt.rows.push({action:'purged'});atomicWrite(receiptPath,JSON.stringify(receipt,null,2)+'\n');}
+ if(purge)demand(listRebuildArtifacts(config.stateDir).length===0,'REBUILD_ARTIFACT_REMAINS');
  receipt.rows.push({action:'terminal',status:'complete'});atomicWrite(receiptPath,JSON.stringify(receipt,null,2)+'\n');
  // Keep the receipt for interrupted runs. On success its terminal row is printed,
  // then the receipt is removed; encrypted purge backups deliberately remain.

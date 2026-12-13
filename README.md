@@ -53,11 +53,12 @@ Requires Node 22.13.0 or newer on the 22.x line, or Node 23.5.0 and later, with 
 1. Supply distinct `SAM_WRITE_KEY` and `SAM_READ_KEY` through your environment. Keys stay out of files, logs and URLs.
 2. Let the scheduler inherit the write key from your environment manager. Setup never persists it.
 3. Use the same device identity on every collection from this machine.
-4. Check the install, start the server, collect and search:
+4. Configure a trusted Ollama endpoint, then start the server, check the install, collect and search:
 
 ```sh
-shared-agent-memory doctor
 shared-agent-memory serve
+# In another terminal with the same key configuration
+shared-agent-memory doctor
 shared-agent-memory collect
 shared-agent-memory search "project conventions"
 ```
@@ -95,7 +96,7 @@ Detection checks documented folders and explicit project paths, without running 
 - Ollama supplies `nomic-embed-text` embeddings with 768 dimensions.
 - The deterministic hash embedder is for tests and explicit `--embedder hash` runs. It is useful for exercising the pipeline, with weaker semantic ranking.
 
-The server binds to `127.0.0.1` by default. `--host` can bind a private-network address. Use an encrypted private network for remote HTTP transport. Requests use bearer headers. Keep the server off the public Internet.
+The local server uses `server.sock` in its private state directory. The previous default loopback address migrates automatically. If the path is too long for a Unix socket, give the server a shorter path through `SAM_SOCKET_PATH` and set `server` in each client's config to the matching `unix:///absolute/path.sock` URL. The socket's parent must be owned by you and accessible only to your account. After an interrupted server exits, verify it is stopped before removing a leftover socket. TCP requires TLS.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -149,7 +150,7 @@ rules:
 ### Where does my memory go?
 
 - It stays in the configured SQLite database and your existing source files.
-- Embedding requests go to local Ollama by default. [Follow the pipeline](docs/how-it-works.md).
+- Set `SAM_OLLAMA_URL` or the `ollama` field in `config.json` to a verified HTTPS origin or a `unix:///absolute/path.sock` endpoint serving the Ollama API. Keep Ollama and any proxy upstream in a protected network or equivalent isolated environment. Embedding stops when the configured endpoint is unavailable. [Follow the pipeline](docs/how-it-works.md).
 
 ### How do I enable transcripts?
 
@@ -160,12 +161,15 @@ rules:
 
 - Run `doctor`. Check scanner availability, distinct keys, source readability and deletion counts.
 - Refused files do not advance local fingerprints.
+- On macOS and Linux, keep source files and their parent directories writable only by trusted owners. Collection stops when it cannot verify ownership. Collection on other platforms remains disabled until their file permissions can be verified.
+- `SOURCE_LIMIT_EXCEEDED` means the collector exceeded its traversal, file count, byte, or batch budget. Reduce the selected scope before retrying.
+- `SERVER_BUSY` is temporary backpressure. `CORPUS_LIMIT` means the server reached its storage limit. The store supports 32 devices, 20,000 files, 50,000 links and documents, and 32 MiB of distinct text. Reduce retained scope before retrying a quota refusal.
 
 ### How do I use a private network?
 
-1. Bind `serve --host` to its private address.
-2. Set `server` in `config.json`.
-3. Keep transport inside an encrypted private network. The read key and the write key must differ.
+1. Supply certificate and private-key file paths to the server through `SAM_TLS_CERT_FILE` and `SAM_TLS_KEY_FILE`, then use `serve --host` with the private address.
+2. Set `server` in each client's `config.json` to the matching `https://` origin. For a private CA, supply its certificate through `NODE_EXTRA_CA_CERTS` before starting each client.
+3. Keep the service on the private network. Rotate both bearer keys after moving from HTTP.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -180,6 +184,7 @@ rules:
 - The database is kept unless you pass `--purge`. Purge encrypts a verified backup with the write key and writes a receipt before removal.
 - `shared-agent-memory restore` decrypts that backup into a new tool-owned directory. Keep the write key to recover it.
 - Stop the server before purging.
+- Purge discards interrupted rebuild files. The verified encrypted backup contains committed state.
 - Missing manifests exit 2 with their path. Re-run setup to restore tool-owned setup files.
 - Uninstall never removes an AI's source files.
 

@@ -16,11 +16,12 @@ export async function rebuild(config,{dry=false,confirm=false,env=process.env}={
   if(dry)return counts;
   demand(confirm,'REBUILD_CONFIRM_REQUIRED');
   demand(counts.files>0,'EMPTY_INVENTORY',409);
+  const batches=pack(config.device,current.inventory,current.files);
   const stateFile=path.join(config.stateDir,'fingerprints.json');
   const begin=await request(config.server,'/rebuild/start',config.writeKey,{device:config.device,inventory:current.inventory});
   const route='/rebuild/'+begin.id;
   try{
-   for(const batch of pack(config.device,current.inventory,current.files))
+   for(const batch of batches)
     await request(config.server,route+'/batch',config.writeKey,batch);
 
    // Track both inventories because either snapshot might be on the server.

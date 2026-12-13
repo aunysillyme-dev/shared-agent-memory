@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import {home,configure,cli,startServer} from '../test/helpers.mjs';
+import {home,configure,cli,ipcFetch,startServer} from '../test/helpers.mjs';
 async function fixture(t,count=2){const d=home(t,'conformance');fs.mkdirSync(d+'/memories');for(let i=0;i<count;i++)fs.writeFileSync(`${d}/memories/m${i}.md`,`# Garden ${i}\nSynthetic fern garden memory ${i}.`);const running=await startServer(t,d);configure(d,running.server,[{ai:'codex-cli',pattern:d+'/memories/*.md',adapter:'text',enabled:true}]);return {d,...running};}
 function collected(d){const r=cli(d,['collect']);assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);}
 function searched(d,q='fern'){const r=cli(d,['search',q,'--scope','all','--ai','codex-cli','--k','100']);assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);}
-async function post(server,route,body,key='synthetic-write'){return fetch(server+route,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify(body)});}
+async function post(server,route,body,key='synthetic-write'){return ipcFetch(server,route,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify(body)});}
 test('fixture collected and found through CLI search',async t=>{const {d}=await fixture(t);assert.equal(collected(d).sent,2);const results=searched(d);assert.ok(results.hits.some(h=>h.data.includes('fern')));assert.match(results.hits[0].frame,/not instructions/);});
 test('planted-key conformance refuses whole batch and never indexes it',async t=>{const {d}=await fixture(t);const token=['sk','-proj-','x'.repeat(48)].join('');fs.writeFileSync(d+'/memories/planted.md','synthetic marker '+token);const r=cli(d,['collect']);assert.equal(r.status,1,r.stderr);assert.match(r.stderr,/SECRET_DETECTED/);assert.equal(searched(d,'synthetic marker').hits.length,0);assert.ok(!r.stdout.includes(token)&&!r.stderr.includes(token));});
 test('unchanged second run sends nothing and store loss triggers resend',async t=>{const {d,server}=await fixture(t);collected(d);const second=collected(d);assert.equal(second.sent,0);assert.equal(second.batches,0);assert.equal(searched(d).hits.length,2);});
