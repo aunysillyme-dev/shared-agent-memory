@@ -3,6 +3,17 @@ import {ensureDir,noLinks} from '../../lib/files.js';import {LIMITS} from '../..
 const require=createRequire(import.meta.url);
 export const CORPUS_LIMITS=Object.freeze({devices:32,files:20000,links:50000,documents:50000,textBytes:32*1024*1024});
 const databaseBytes=256*1024*1024;
+const queryPageSize=500;
+
+function* pagedRows(statement,...params){
+ let after=0;
+ while(true){
+  const rows=statement.all(...params,after,queryPageSize);
+  if(!rows.length)return;
+  yield* rows;
+  after=rows.at(-1).cursor;
+ }
+}
 
 function initializeUsage(db){
  db.exec(`CREATE TABLE IF NOT EXISTS corpus_usage(
@@ -123,13 +134,18 @@ export function sqliteStore(file,embedderId){
   },
   *visibleDocumentIds(criteria){
    const {where,values}=visibleWhere(criteria);
-   for(const row of db.prepare(`SELECT DISTINCT l.document FROM links l WHERE ${where} ORDER BY l.document`).iterate(...values))yield row.document;
+   const statement=db.prepare(`SELECT DISTINCT l.document AS cursor FROM links l
+    WHERE ${where} AND l.document>? ORDER BY l.document LIMIT ?`);
+   for(const row of pagedRows(statement,...values))yield row.cursor;
   },
   *visibleLinks(criteria,ids){
    const {where,values}=visibleWhere(criteria);
-   const sql=`SELECT l.rowid AS linkId,l.device,l.ai,l.path,l.ordinal,l.document,l.tags FROM links l
-    WHERE ${where} AND l.document IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`;
-   for(const row of db.prepare(sql).iterate(...values,JSON.stringify(ids)))yield {...row,tags:JSON.parse(row.tags)};
+   const statement=db.prepare(`SELECT l.rowid AS cursor,l.device,l.ai,l.path,l.ordinal,l.document,l.tags FROM links l
+    WHERE ${where} AND l.document IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
+    AND l.rowid>? ORDER BY l.rowid LIMIT ?`);
+   for(const {cursor,...row} of pagedRows(statement,...values,JSON.stringify(ids))){
+    yield {...row,linkId:cursor,tags:JSON.parse(row.tags)};
+   }
   },
   documentText:id=>db.prepare('SELECT text FROM documents WHERE id=?').get(id).text,
   nearest(ids,vector,k,check=()=>{}){
@@ -144,26 +160,29 @@ export function sqliteStore(file,embedderId){
     results.sort((a,b)=>a.distance-b.distance||a.rowid-b.rowid);if(results.length>k)results.length=k;
     group.length=0;
    }
-   for(const id of ids){group.push(id);if(group.length===500)flush();}
+   for(const id of ids){group.push(id);if(group.length===queryPageSize)flush();}
    flush();return results;
   },
   replaceDevice(staging,device,expected,check){
    demand(staging.db.prepare('SELECT count(*) AS total FROM files WHERE device=?').get(device).total===expected,'REBUILD_INCOMPLETE',409);
    store.transaction(()=>{
     db.prepare('DELETE FROM files WHERE device=?').run(device);
-    const documents=staging.db.prepare('SELECT d.hash,d.text,v.embedding FROM documents d JOIN vectors v ON v.rowid=d.id');
+    const documents=staging.db.prepare(`SELECT d.id AS cursor,d.hash,d.text,v.embedding FROM documents d
+     JOIN vectors v ON v.rowid=d.id WHERE d.id>? ORDER BY d.id LIMIT ?`);
     store.insertDocuments((function*(){
-     for(const row of documents.iterate()){
+     for(const row of pagedRows(documents)){
       check();
       if(!store.has(row.hash))yield [row.hash,{text:row.text,vector:new Float32Array(row.embedding.buffer,row.embedding.byteOffset,row.embedding.byteLength/4)}];
      }
     })());
-    for(const row of staging.db.prepare('SELECT ai,path,fingerprint FROM files WHERE device=?').iterate(device)){
+    const files=staging.db.prepare('SELECT rowid AS cursor,ai,path,fingerprint FROM files WHERE device=? AND rowid>? ORDER BY rowid LIMIT ?');
+    for(const row of pagedRows(files,device)){
      check();store.replaceFile(device,row);
     }
-    const links=staging.db.prepare('SELECT l.ai,l.path,l.ordinal,l.tags,d.hash FROM links l JOIN documents d ON d.id=l.document');
+    const links=staging.db.prepare(`SELECT l.rowid AS cursor,l.ai,l.path,l.ordinal,l.tags,d.hash
+     FROM links l JOIN documents d ON d.id=l.document WHERE l.rowid>? ORDER BY l.rowid LIMIT ?`);
     store.insertLinks(device,(function*(){
-     for(const row of links.iterate()){check();yield {...row,tags:JSON.parse(row.tags)};}
+     for(const row of pagedRows(links)){check();yield {...row,tags:JSON.parse(row.tags)};}
     })());
     store.prune();store.touch(device);check();
    });
