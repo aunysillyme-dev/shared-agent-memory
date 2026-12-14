@@ -24,10 +24,11 @@ jobs:
         run: |
           VER="$(node -p 'require("./package.json").version')"
           TAG="v$VER"
-          tagged_commit="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha' 2>/dev/null || true)"
+          refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG")"
+          tagged_commit="$(jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | .object.sha' <<< "$refs")"
           if [ -n "$tagged_commit" ] && [ "$tagged_commit" != "$GITHUB_SHA" ]; then
             echo "$TAG already exists for another commit"
-            exit 0
+            exit 1
           fi
           grep -q "^## \[$VER\]" CHANGELOG.md
           if [ -z "$tagged_commit" ]; then
