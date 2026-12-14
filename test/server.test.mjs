@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import fs from 'node:fs';import {beforeHomeCleanup,home} from './helpers.mjs';import {sqliteStore} from '../src/adapters/stores/sqlite-vec.js';import {hashEmbedder} from '../src/adapters/embedders/hash.js';import {builtinScanner} from '../src/adapters/scanners/builtin.js';import {gitleaksScanner} from '../src/adapters/scanners/gitleaks.js';
+import fs from 'node:fs';import http from 'node:http';import {beforeHomeCleanup,home,ipcFetch,socketEndpoint} from './helpers.mjs';import {sqliteStore} from '../src/adapters/stores/sqlite-vec.js';import {hashEmbedder} from '../src/adapters/embedders/hash.js';import {builtinScanner} from '../src/adapters/scanners/builtin.js';import {gitleaksScanner} from '../src/adapters/scanners/gitleaks.js';
 import {authorizeWrite} from '../src/server/15-authorize-write.js';import {validate} from '../src/server/16-validate.js';import {scan} from '../src/server/17-scan.js';import {dedupe} from '../src/server/19-dedupe.js';import {embed,vector} from '../src/server/20-embed.js';import {link} from '../src/server/21-link.js';import {privacy,privacyRules} from '../src/server/22-privacy.js';import {write} from '../src/server/23-write.js';import {remove} from '../src/server/24-remove.js';import {ack} from '../src/server/25-ack.js';import {ingest} from '../src/server/pipeline.js';
 import {serve} from '../src/server/serve.js';
 import {collect} from '../src/collector/collect.js';
@@ -28,13 +28,14 @@ test('rebuild keeps later collections in sync after success and after a lost com
   readKey:'synthetic-read',writeKey:'synthetic-write',
   sources:{sources:[{ai:'codex-cli',pattern:source,enabled:true}]}
  };
- const server=await serve(config,{port:0,embedder:'hash',scanner:'builtin'});
+ const {socketPath,url}=socketEndpoint(t,dir);
+ config.localSocket=socketPath;
+ const server=await serve(config,{embedder:'hash',scanner:'builtin'});
  beforeHomeCleanup(t,()=>new Promise(resolve=>server.close(resolve)));
- config.server='http://127.0.0.1:'+server.address().port;
+ config.server=url;
  const sync=async()=>JSON.parse(await collect(config,{env:{}})).sent;
- const request=globalThis.fetch;
  async function indexed(scope='own'){
-  const response=await request(config.server+'/search',{
+  const response=await ipcFetch(config.server,'/search',{
    method:'POST',headers:{authorization:'Bearer synthetic-read','content-type':'application/json'},
    body:JSON.stringify({query:'memory',scope})
   });
@@ -50,14 +51,15 @@ test('rebuild keeps later collections in sync after success and after a lost com
  assert.equal(await sync(),1);
  assert.deepEqual(await indexed(),['Synthetic memory fern.']);
 
- t.mock.method(globalThis,'fetch',async(url,options)=>{
-  const response=await request(url,options);
-  if(String(url).endsWith('/commit')){
-   assert.equal(response.status,200);
-   await response.json();
-   throw Error('Synthetic lost reply after commit');
-  }
-  return response;
+ const request=http.request;
+ t.mock.method(http,'request',(options,listener)=>{
+  if(!options.path.endsWith('/commit'))return request(options,listener);
+  const stream=request(options,response=>{
+   assert.equal(response.statusCode,200);
+   response.once('end',()=>stream.emit('error',Error('Synthetic lost reply after commit')));
+   response.resume();
+  });
+  return stream;
  });
  fs.writeFileSync(source,'Synthetic memory ash.');
  const extra=dir+'/second.md';

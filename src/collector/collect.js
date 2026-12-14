@@ -1,10 +1,24 @@
 import path from 'node:path';
 import { lock } from './01-lock.js';import { discover } from './03-discover.js';import { read } from './04-read.js';import { normalize } from './05-normalize.js';import { chunk } from './06-chunk.js';import { fingerprint } from './07-fingerprint.js';import { diff } from './08-diff.js';import { inventory } from './09-inventory.js';import { reconcile } from './10-reconcile.js';import { pack } from './11-pack.js';import { send,request } from './12-send.js';import { acknowledgedState,save } from './13-save.js';import { log } from './14-log.js';
 import { readOptional } from '../lib/files.js';import { demand } from '../lib/errors.js';
+import { LIMITS } from '../lib/constants.js';
+import { SOURCE_LIMITS } from './source-limits.js';
 export function snapshot(config,env=process.env) {
  const sources=discover(config,env,{checkPresence:false});
- const files=read(sources).map(f=>({ai:f.ai,path:f.path,fingerprint:fingerprint(f.bytes),chunks:chunk(normalize(f.bytes,f.adapter))}));
- return {files,inventory:inventory(files,sources)};
+ let textBytes = 0;
+ let chunkCount = 0;
+ const files = read(sources, file => {
+   const text = normalize(file.bytes, file.adapter);
+   textBytes += Buffer.byteLength(text);
+   demand(textBytes <= SOURCE_LIMITS.normalizedBytes, 'SOURCE_LIMIT_EXCEEDED');
+   const chunks = chunk(text);
+   chunkCount += chunks.length;
+   demand(chunkCount <= SOURCE_LIMITS.chunks, 'SOURCE_LIMIT_EXCEEDED');
+   return { ai: file.ai, path: file.path, fingerprint: fingerprint(file.bytes), chunks };
+ });
+ const currentInventory = inventory(files, sources);
+ demand(Buffer.byteLength(JSON.stringify({ device: config.device, inventory: currentInventory, files: [] })) <= LIMITS.batchBytes, 'INVENTORY_TOO_LARGE');
+ return { files, inventory: currentInventory };
 }
 export async function collect(config,{env=process.env,force=false}={}) {
  const release=lock(config.stateDir);

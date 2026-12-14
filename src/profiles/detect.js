@@ -1,10 +1,33 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { globRegex, expandPath, noLinks } from '../lib/files.js';
+import { globRegex, expandPath } from '../lib/files.js';
 import { demand, SamError } from '../lib/errors.js';
+import { LIMITS } from '../lib/constants.js';
+import { assertSourceAcl, assertSourceMode, sourceStat, trustedPath } from '../lib/source-trust.js';
+import { SOURCE_LIMITS, sourceWalkBudget } from '../collector/source-limits.js';
 
-/** Expand globs by traversing only matching prefixes. Never follow links. */
-export function matchFiles(pattern) {
+function readChildren(directory, prefix, budget) {
+  demand(++budget.directories <= SOURCE_LIMITS.directories, 'SOURCE_LIMIT_EXCEEDED');
+  const names = [];
+  let stream;
+  try {
+    stream = fs.opendirSync(directory);
+    let entry;
+    while ((entry = stream.readSync()) !== null) {
+      demand(++budget.entries <= SOURCE_LIMITS.directoryEntries, 'SOURCE_LIMIT_EXCEEDED');
+      if (!prefix || prefix.test(entry.name)) names.push(entry.name);
+    }
+  } catch (error) {
+    if (error instanceof SamError) throw error;
+    throw new SamError('UNREADABLE_SOURCE');
+  } finally {
+    stream?.closeSync();
+  }
+  return names.sort();
+}
+
+/** Expand globs by traversing only matching prefixes. Check directories before opening them. */
+export function* sourceMatches(pattern, budget = sourceWalkBudget()) {
   const absolute = path.resolve(pattern).replaceAll('\\','/');
   const first = absolute.search(/[*?]/);
   const anchor = path.parse(absolute).root.replaceAll('\\','/');
@@ -13,53 +36,72 @@ export function matchFiles(pattern) {
   const parts = first < 0 ? [] : absolute.slice(root.length).replace(/^\//, '').split('/');
   const globstar = parts.findIndex(part => part.includes('**'));
   const prefixes = (globstar < 0 ? parts : parts.slice(0, globstar)).map(globRegex);
-  const result = [];
   const regex = globRegex(absolute);
+  let rootStat;
   try {
-    noLinks(root);
-  } catch (e) {
-    if (e.code === 'SYMLINK_REFUSED') return [];
-    throw new SamError('UNREADABLE_SOURCE');
+    rootStat = trustedPath(root);
+  } catch (error) {
+    if (error.code === 'SYMLINK_REFUSED') return;
+    throw error;
   }
+  if (!rootStat) return;
 
-  function walk(directoryOrFile, depth) {
-    let stat;
-    try {
-      stat = fs.lstatSync(directoryOrFile);
-    } catch (e) {
-      if (e.code === 'ENOENT') return;
-      throw new SamError('UNREADABLE_SOURCE');
-    }
+  function* walk(directoryOrFile, stat, depth) {
+    demand(depth <= SOURCE_LIMITS.depth, 'SOURCE_LIMIT_EXCEEDED');
     if (stat.isSymbolicLink()) return;
     if (stat.isDirectory()) {
       if (globstar < 0 && depth === parts.length) return;
-      let names;
-      try {
-        names = fs.readdirSync(directoryOrFile);
-      } catch {
-        throw new SamError('UNREADABLE_SOURCE');
+      // A sticky parent can protect an existing private directory even when other users can add entries.
+      demand((stat.mode & 0o022) === 0, 'SOURCE_NOT_TRUSTED');
+      if (depth !== 0) {
+        assertSourceMode(stat);
+        assertSourceAcl([directoryOrFile]);
       }
-      const prefix = prefixes[depth];
-      for (const name of names.sort()) {
-        if (!prefix || prefix.test(name)) walk(path.join(directoryOrFile, name), depth + 1);
+      for (const name of readChildren(directoryOrFile, prefixes[depth], budget)) {
+        const child = path.join(directoryOrFile, name);
+        yield* walk(child, sourceStat(child), depth + 1);
       }
     } else if (stat.isFile() && regex.test(directoryOrFile.replaceAll('\\','/'))) {
-      result.push(directoryOrFile);
+      assertSourceMode(stat);
+      demand(stat.nlink === 1, 'SOURCE_NOT_TRUSTED');
+      demand(++budget.matches <= LIMITS.inventoryFiles, 'SOURCE_LIMIT_EXCEEDED');
+      budget.pathBytes += Buffer.byteLength(JSON.stringify(directoryOrFile));
+      demand(budget.pathBytes <= LIMITS.batchBytes, 'SOURCE_LIMIT_EXCEEDED');
+      yield { file: directoryOrFile, stat };
     }
   }
 
-  walk(root, 0);
-  return result;
+  let pending = [];
+  for (const match of walk(root, rootStat, 0)) {
+    if (match.stat === rootStat) {
+      yield match;
+      continue;
+    }
+    pending.push(match);
+    if (pending.length === 128) {
+      assertSourceAcl(pending.map(m => m.file));
+      yield* pending;
+      pending = [];
+    }
+  }
+  assertSourceAcl(pending.map(m => m.file));
+  yield* pending;
+}
+
+export function matchFiles(pattern, budget = sourceWalkBudget()) {
+  return Array.from(sourceMatches(pattern, budget), match => match.file);
 }
 
 export function detect(profiles, {home,project,configDir,env={},platform=process.platform,overrides=null,checkPresence=true}) {
+  const budget = sourceWalkBudget();
   if (overrides !== null) {
     demand(Array.isArray(overrides.sources),'INVALID_SOURCES');
+    demand(overrides.sources.length <= SOURCE_LIMITS.patterns, 'SOURCE_LIMIT_EXCEEDED');
     return overrides.sources.map(s=>{
       demand(s&&typeof s.ai==='string'&&/^[a-z0-9-]+$/.test(s.ai)&&typeof s.pattern==='string'&&typeof s.enabled==='boolean','INVALID_SOURCES');
       demand(['text','chatgpt-export'].includes(s.adapter||'text'),'INVALID_SOURCES');
       const pattern=expandPath(s.pattern,home,project).replaceAll('{inbox}',path.join(configDir,'inbox'));
-      return {...s,pattern,adapter:s.adapter||'text',present:checkPresence&&matchFiles(pattern).length>0};
+      return {...s,pattern,adapter:s.adapter||'text',present:checkPresence&&matchFiles(pattern,budget).length>0};
     });
   }
   const defaults=[];
@@ -72,7 +114,7 @@ export function detect(profiles, {home,project,configDir,env={},platform=process
           if(base) pattern=p.path_env==='GEMINI_CLI_HOME' ? env[p.path_env]+pattern.slice(1) : env[p.path_env]+pattern.slice(base[0].length);
         }
         pattern=expandPath(pattern,home,project).replaceAll('{inbox}',path.join(configDir,'inbox'));
-        defaults.push({ai:p.tool,kind,pattern,adapter:p.adapter,enabled:settings.default==='on',present:checkPresence&&matchFiles(pattern).length>0,storage:p.storage});
+        defaults.push({ai:p.tool,kind,pattern,adapter:p.adapter,enabled:settings.default==='on',present:checkPresence&&matchFiles(pattern,budget).length>0,storage:p.storage});
       }
     }
   }

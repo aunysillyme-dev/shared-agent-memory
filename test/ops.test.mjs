@@ -4,7 +4,7 @@ import path from 'node:path';
 import {PassThrough} from 'node:stream';
 import {freshness} from '../src/ops/31-freshness.js';import {alert} from '../src/ops/32-alert.js';import {scheduler} from '../src/ops/scheduler.js';
 import {doctor} from '../src/ops/doctor.js';
-import {setup} from '../src/ops/setup.js';import {loadConfig} from '../src/collector/02-load-config.js';import {home,envFor,configure,cli,startServer} from './helpers.mjs';
+import {setup} from '../src/ops/setup.js';import {loadConfig} from '../src/collector/02-load-config.js';import {home,envFor,configure,cli,socketEndpoint,startServer} from './helpers.mjs';
 test('31 freshness is per device and committed timestamp',()=>{assert.deepEqual(freshness([{device:'a',acknowledged:0},{device:'b',acknowledged:36000000}],36000000).map(x=>x.stale),[true,false]);});
 test('32 alert reports failed checks, stale and unknown freshness',()=>{assert.ok(!alert({scanner:true},[]).ok);assert.ok(!alert({scanner:false},[{stale:false}]).ok);assert.ok(alert({scanner:true},[{stale:false}]).ok);});
 test('33 full rebuild previews counts and replaces only after all batches pass',async t=>{const d=home(t,'rebuild');fs.mkdirSync(d+'/memories');fs.writeFileSync(d+'/memories/a.md','Synthetic old fern');const {server}=await startServer(t,d);configure(d,server,[{ai:'codex-cli',pattern:d+'/memories/*.md',enabled:true}]);assert.equal(cli(d,['collect']).status,0);const dry=cli(d,['rebuild','--dry']);assert.equal(dry.status,0,dry.stderr);assert.equal(JSON.parse(dry.stdout).files,1);assert.equal(cli(d,['rebuild']).status,1);fs.writeFileSync(d+'/memories/a.md','Synthetic new oak');let r=cli(d,['rebuild','--confirm']);assert.equal(r.status,0,r.stderr);fs.writeFileSync(d+'/memories/a.md',['sk','-proj-','q'.repeat(48)].join(''));r=cli(d,['rebuild','--confirm']);assert.equal(r.status,1);r=cli(d,['search','new oak']);assert.equal(r.status,0,r.stderr);assert.match(JSON.parse(r.stdout).hits[0].data,/new oak/);});
@@ -18,10 +18,11 @@ test('doctor reports remote dependencies separately from local probes',async t=>
   assert.equal(req.url,'/health');
   res.end(JSON.stringify({scanner:false,embedder:false,freshness:[{device:'fixture',ageMs:5,stale:false}]}));
  });
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const {socketPath,url}=socketEndpoint(t,d);
+ await new Promise(resolve=>server.listen(socketPath,resolve));
  try{
   const config=loadConfig({SAM_WRITE_KEY:'synthetic-write',SAM_READ_KEY:'synthetic-read'},d);
-  config.server='http://127.0.0.1:'+server.address().port;
+  config.server=url;
   const result=await doctor(config,{embedder:'hash',scanner:'builtin'});
   assert.equal(result.checks.scanner,true);
   assert.equal(result.checks.embedder,true);

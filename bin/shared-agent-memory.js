@@ -64,7 +64,8 @@ try {
       case 'serve': {
         const {serve} = await import('../src/server/serve.js');
         const server = await serve(config,options);
-        console.log(JSON.stringify({port:server.address().port}));
+        const address = server.address();
+        console.log(JSON.stringify(typeof address === 'string' ? {socketPath:address} : {port:address.port}));
         for (const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>server.close());
         break;
       }

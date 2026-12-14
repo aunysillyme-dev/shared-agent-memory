@@ -5,6 +5,6 @@ Write the batch in one transaction.
 - Group: server.
 - Input: Vectors, links and deletion plan.
 - Output: Committed rows.
-- Rules: Rollback every write if any statement fails.
+- Rules: Enforce corpus quotas in the transaction; roll back on failure.
 - Failure: Keep the previous store intact.
 - Module: [src/server/23-write.js](../src/server/23-write.js).

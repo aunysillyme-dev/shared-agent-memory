@@ -5,20 +5,22 @@ export function validate(batch){
  fields(batch,['device','inventory','files']);
  demand(typeof batch.device==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(batch.device),'INVALID_DEVICE');
  demand(object(batch.inventory)&&Object.keys(batch.inventory).length<=100,'INVALID_INVENTORY');
- let count=0;
+ let count=0;const included=new Map();
  for(const [ai,paths] of Object.entries(batch.inventory)){
   demand(/^[a-z0-9-]{1,80}$/.test(ai)&&Array.isArray(paths),'INVALID_INVENTORY');
+  count+=paths.length;demand(count<=LIMITS.inventoryFiles,'INVENTORY_TOO_LARGE');
   for(const p of paths)demand(typeof p==='string'&&p.length>0&&p.length<=4096&&!/[\u0000-\u001f]/.test(p),'INVALID_PATH');
-  demand(new Set(paths).size===paths.length,'DUPLICATE_PATH');count+=paths.length;
+  const unique=new Set(paths);demand(unique.size===paths.length,'DUPLICATE_PATH');included.set(ai,unique);
  }
- demand(count<=LIMITS.inventoryFiles,'INVENTORY_TOO_LARGE');
  demand(Array.isArray(batch.files),'INVALID_FILES');let chunks=0;const ids=new Set();
  for(const f of batch.files){
   fields(f,['ai','path','fingerprint','chunks']);
-  demand(typeof f.ai==='string'&&Array.isArray(batch.inventory[f.ai])&&batch.inventory[f.ai].includes(f.path),'FILE_OUTSIDE_INVENTORY');
+  demand(typeof f.ai==='string'&&included.get(f.ai)?.has(f.path),'FILE_OUTSIDE_INVENTORY');
   demand(/^[a-f0-9]{64}$/.test(f.fingerprint),'INVALID_FINGERPRINT');
-  demand(Array.isArray(f.chunks)&&f.chunks.every(c=>typeof c==='string'&&c.length>0&&c.length<=LIMITS.chunkChars),'INVALID_CHUNKS');
-  const id=`${f.ai}\0${f.path}`;demand(!ids.has(id),'DUPLICATE_FILE');ids.add(id);chunks+=f.chunks.length;
+  demand(Array.isArray(f.chunks),'INVALID_CHUNKS');chunks+=f.chunks.length;
+  demand(chunks<=LIMITS.batchChunks,'BATCH_TOO_LARGE',413);
+  demand(f.chunks.every(c=>typeof c==='string'&&c.length>0&&c.length<=LIMITS.chunkChars),'INVALID_CHUNKS');
+  const id=`${f.ai}\0${f.path}`;demand(!ids.has(id),'DUPLICATE_FILE');ids.add(id);
  }
- demand(chunks<=LIMITS.batchChunks&&Buffer.byteLength(JSON.stringify(batch))<=LIMITS.batchBytes,'BATCH_TOO_LARGE',413);return batch;
+ demand(Buffer.byteLength(JSON.stringify(batch))<=LIMITS.batchBytes,'BATCH_TOO_LARGE',413);return batch;
 }

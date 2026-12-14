@@ -8,11 +8,16 @@ export function validateQuery(input){
  demand(device===undefined||typeof device==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(device),'INVALID_DEVICE');
  return {query,scope,k,device,ai};
 }
-export async function search(input,{store,embedder,rules}){
+export async function search(input,{store,embedder,rules},work={signal:undefined,check:()=>{}}){
  const query=validateQuery(input);
- if(!filter(store.candidates(),query,rules).length)return frame([]);
- const vector=await embedQuery(query.query,embedder);
- // Read again because a collection can replace candidates during embedding.
- const candidates=filter(store.candidates(),query,rules);
- return frame(rank(store,candidates,vector,query.k));
+ const criteria=filter(query,rules);
+ work.check();store.assertSearchable();
+ const visible=store.hasVisible(criteria);work.check();
+ if(!visible)return frame([]);
+ let vector;
+ try{vector=await embedQuery(query.query,embedder,work.signal);}catch(e){work.check();throw e;}
+ // A collection can change the visible set while the query is embedding.
+ work.check();store.assertSearchable();
+ const hits=rank(store,criteria,vector,query.k,work.check);work.check();
+ return frame(hits);
 }
