@@ -5,6 +5,10 @@ name: Notify aunysillyme.dev
     types: [published]
   push:
     tags: ['v*', '*-v*']
+  # Tags and releases created by GitHub Actions can skip push and release triggers.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
@@ -16,14 +20,21 @@ permissions: {}
 
 jobs:
   notify:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Notify the dev site
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.DEV_SITE_DISPATCH_TOKEN }}
           DEV_SITE_DEPLOY_HOOK: ${{ secrets.DEV_SITE_DEPLOY_HOOK }}
-          VERSION_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+          VERSION_TAG: ${{ github.event.release.tag_name || inputs.tag || github.event.workflow_run.head_branch || github.ref_name }}
           TAG_DELETED: ${{ github.event.deleted }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" != tag ]]; then exit 0; fi
