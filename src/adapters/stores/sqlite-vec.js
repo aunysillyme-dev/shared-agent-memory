@@ -104,7 +104,11 @@ export function sqliteStore(file,embedderId){
    demand(usageRow.get().devices<=CORPUS_LIMITS.devices,'CORPUS_LIMIT',507);
    return db.prepare('SELECT device,acknowledged FROM devices').all();
   },
-  touch:device=>db.prepare('INSERT INTO devices VALUES (?,?) ON CONFLICT(device) DO UPDATE SET acknowledged=excluded.acknowledged').run(device,Date.now()),
+  touch(device,partial=false){
+   // Count new devices against the quota, but only full scans advance freshness.
+   if(partial)return db.prepare('INSERT OR IGNORE INTO devices VALUES (?,0)').run(device);
+   return db.prepare('INSERT INTO devices VALUES (?,?) ON CONFLICT(device) DO UPDATE SET acknowledged=excluded.acknowledged').run(device,Date.now());
+  },
   insertDocuments(docs){for(const [hash,entry] of docs){const r=db.prepare('INSERT INTO documents(hash,text) VALUES (?,?)').run(hash,entry.text);db.prepare('INSERT INTO vectors(rowid,embedding) VALUES (?,?)').run(BigInt(r.lastInsertRowid),Buffer.from(new Float32Array(entry.vector).buffer));}},
   replaceFile(device,f){db.prepare('DELETE FROM files WHERE device=? AND ai=? AND path=?').run(device,f.ai,f.path);db.prepare('INSERT INTO files VALUES (?,?,?,?)').run(device,f.ai,f.path,f.fingerprint);},
   insertLinks(device,links){for(const l of links){const doc=db.prepare('SELECT id FROM documents WHERE hash=?').get(l.hash);db.prepare('INSERT INTO links VALUES (?,?,?,?,?,?)').run(device,l.ai,l.path,l.ordinal,doc.id,JSON.stringify(l.tags));}},

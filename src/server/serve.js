@@ -49,7 +49,8 @@ export async function serve(config,options={}){
     if(result.known&&url.searchParams.get('unchanged')==='1')store.touch(device);
    }else if(req.method==='POST'&&url.pathname==='/collect'){
     authorizeWrite(req.headers.authorization,config.writeKey);
-    result=await writeRequest(req,res,(batch,work)=>{validate(batch);return ()=>ingest(batch,context,work);});
+    const partial = url.searchParams.get('partial') === '1';
+    result=await writeRequest(req,res,(batch,work)=>{validate(batch);return ()=>ingest(batch,context,work,partial);});
    }else if(req.method==='POST'&&url.pathname==='/search'){
     authorizeRead(req.headers.authorization,config.readKey);
     result=await requestWork(req,res,reserveRead,async work=>search(await body(req,work.check),context,work));

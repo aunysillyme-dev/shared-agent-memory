@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { demand, SamError } from './errors.js';
+import { demand, SamError, SourceReadError } from './errors.js';
 
 export function sourceStat(target, allowMissing = false) {
   try {
     return fs.lstatSync(target);
   } catch (error) {
     if (allowMissing && error.code === 'ENOENT') return null;
-    throw new SamError('UNREADABLE_SOURCE');
+    throw new SourceReadError(error);
   }
 }
 
