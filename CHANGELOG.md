@@ -4,6 +4,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-15
+
+### Fixed
+
+- Retry temporary file and directory read errors once during collection.
+- Sync readable agents while preserving the saved files of an unavailable agent. A partial run exits with `PARTIAL_COLLECTION` and leaves the last successful sync time unchanged on an updated server.
+- Automatically resend an agent's files when the server reports fewer files than the collector previously confirmed.
+
 ## [0.1.3] - 2026-12-13
 
 ### Fixed

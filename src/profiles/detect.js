@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { globRegex, expandPath } from '../lib/files.js';
-import { demand, SamError } from '../lib/errors.js';
+import { demand, SamError, SourceReadError } from '../lib/errors.js';
 import { LIMITS } from '../lib/constants.js';
 import { assertSourceAcl, assertSourceMode, sourceStat, trustedPath } from '../lib/source-trust.js';
 import { SOURCE_LIMITS, sourceWalkBudget } from '../collector/source-limits.js';
@@ -19,7 +19,7 @@ function readChildren(directory, prefix, budget) {
     }
   } catch (error) {
     if (error instanceof SamError) throw error;
-    throw new SamError('UNREADABLE_SOURCE');
+    throw new SourceReadError(error);
   } finally {
     stream?.closeSync();
   }

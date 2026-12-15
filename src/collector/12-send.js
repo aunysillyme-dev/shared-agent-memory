@@ -8,9 +8,9 @@ export async function request(server,route,key,body) {
   if(status<200||status>=300) throw new SamError(/^[A-Z_]+$/.test(data?.error)?data.error:'SERVER_REFUSED',status);
   return data;
 }
-export async function send(server,key,batches,onAck=(acks,batch)=>{}) {
+export async function send(server,key,batches,onAck=(acks,batch)=>{},partial=false) {
   for(const batch of batches) {
-    const reply=await request(server,'/collect',key,batch);
+    const reply=await request(server,partial?'/collect?partial=1':'/collect',key,batch);
     demand(Array.isArray(reply.acknowledged),'INVALID_ACK');
     onAck(reply.acknowledged,batch);
   }

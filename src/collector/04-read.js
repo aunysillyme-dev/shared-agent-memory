@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { sourceMatches } from '../profiles/detect.js';
 import { assertSourceMode } from '../lib/source-trust.js';
 import { LIMITS } from '../lib/constants.js';
-import { demand, SamError } from '../lib/errors.js';
+import { demand, SamError, SourceReadError } from '../lib/errors.js';
 import { SOURCE_LIMITS, sourceWalkBudget } from './source-limits.js';
 
 function sameIdentity(a, b) {
@@ -36,24 +36,22 @@ function sourceBytes(file, stat, budget) {
   } catch (error) {
     if (error instanceof SamError) throw error;
     if (error.code === 'ELOOP' || error.code === 'ENOENT') throw new SamError('SOURCE_CHANGED_DURING_READ');
-    throw new SamError('UNREADABLE_SOURCE');
+    throw new SourceReadError(error);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
-export function read(sources, mapFile = file => file) {
-  const walkBudget = sourceWalkBudget();
+export function read(sources, mapFile = file => file, budget = {walk:sourceWalkBudget(), bytes:0}) {
   const matches = new Map();
   for (const source of sources.filter(s => s.enabled)) {
-    for (const { file, stat } of sourceMatches(source.pattern, walkBudget)) {
+    for (const { file, stat } of sourceMatches(source.pattern, budget.walk)) {
       matches.set(`${source.ai}\0${file}`, { ai: source.ai, path: file, adapter: source.adapter, stat });
     }
   }
-  const readBudget = { bytes: 0 };
   const files = [];
   for (const { stat, ...file } of matches.values()) {
-    const bytes = sourceBytes(file.path, stat, readBudget);
+    const bytes = sourceBytes(file.path, stat, budget);
     if (bytes !== undefined) files.push(mapFile({ ...file, bytes }));
   }
   return files;

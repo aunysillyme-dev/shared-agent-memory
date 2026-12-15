@@ -1,10 +1,10 @@
 # 10. Reconcile
 
-Rebuild a source missing from the store.
+Recover missing files from a drop in the server count.
 
 - Group: collector.
 - Input: Saved state and server inventory status.
 - Output: Files requiring resend.
-- Rules: Resend all files for a remembered source whose store is empty.
+- Rules: Resend an AI's files if its server count falls below its acknowledged fingerprint count.
 - Failure: Stop if server status cannot be checked.
 - Module: [src/collector/10-reconcile.js](../src/collector/10-reconcile.js).

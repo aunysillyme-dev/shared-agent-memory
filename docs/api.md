@@ -16,7 +16,9 @@ The server validates limits from `src/lib/constants.js`. A file must fit in one 
 
 An empty inventory is refused. A deletion of more than half and more than 20 current file rows is refused. Guard counts apply to this device and selected AIs. Other devices stay unchanged.
 
-`GET /status?device=<name>` uses the write key and returns per-AI file counts and whether this device is known. A completed collector scan checks this route before diffing. Missing source counts cause remembered files to be resent.
+`POST /collect?partial=1` uses the same body and write key. Omit each unreadable AI from the inventory. An empty list for an AI requests removal of its files. Starting with 0.1.4, the server records a partial upload without advancing device freshness. A device with only partial uploads is stale. Older servers ignore the flag.
+
+`GET /status?device=<name>` uses the write key and returns per-AI file counts and whether this device is known. When a count falls below the number of acknowledged fingerprints, the collector resends every current file for that AI. A missing count means zero. Only a complete, unchanged scan uses `&unchanged=1` to refresh the device without uploading a batch.
 
 ## Search requests
 

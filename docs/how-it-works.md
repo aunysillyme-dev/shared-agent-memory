@@ -12,8 +12,8 @@ Generated from steps/steps.yaml. Change the registry, then run `npm run docs`.
 6. [Chunk](../steps/06-chunk.md): Split text at headings or paragraphs.
 7. [Fingerprint](../steps/07-fingerprint.md): Fingerprint each source file.
 8. [Diff](../steps/08-diff.md): Find files changed since acknowledgment.
-9. [Inventory](../steps/09-inventory.md): Build the full inventory for every AI.
-10. [Reconcile](../steps/10-reconcile.md): Rebuild a source missing from the store.
+9. [Inventory](../steps/09-inventory.md): Build a full inventory for each successfully scanned AI.
+10. [Reconcile](../steps/10-reconcile.md): Recover missing files from a drop in the server count.
 11. [Pack](../steps/11-pack.md): Pack batches within the byte and chunk caps.
 12. [Send](../steps/12-send.md): Send batches with the write key.
 13. [Save](../steps/13-save.md): Save only acknowledged fingerprints.

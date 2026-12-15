@@ -8,17 +8,17 @@ Profiles choose documented files. Read them without modifying them. Fail closed 
 
 1. Acquire the collector lock. Rules: Only one collector owns the state; never steal a live lock. Failure: Stop without changing state. Source: src/collector/01-lock.js.
 2. Load settings and keys from the environment. Rules: Never persist or print keys; reject matching keys. Failure: Stop with a safe configuration error. Source: src/collector/02-load-config.js.
-3. Discover memory through source profiles. Rules: Explicit overrides replace defaults; apply traversal budgets to selected sources; transcripts default off. Failure: Stop on invalid profiles or unreadable selected roots. Source: src/collector/03-discover.js.
-4. Read source files without modifying them. Rules: Require trusted, link-free ancestors; bound traversal and read bytes; abort on untrusted or unreadable inputs. Failure: Preserve state and do not send an inventory. Source: src/collector/04-read.js.
+3. Discover memory through source profiles. Rules: Explicit overrides replace defaults; apply traversal budgets to selected sources; transcripts default off. Failure: Stop on invalid profiles or overrides. Source: src/collector/03-discover.js.
+4. Read source files without modifying them. Rules: Require trusted, link-free ancestors. Share traversal and byte limits across agents and retries. Retry temporary read errors once during collection. Failure: Skip every path for an unreadable AI. Stop on trust or limit failures. Rebuilds require all selected inputs. Source: src/collector/04-read.js.
 5. Normalize encoding and frontmatter. Rules: Decode UTF-8 or BOM-marked UTF-16; remove only leading frontmatter. Failure: Reject invalid encoding. Source: src/collector/05-normalize.js.
 6. Split text at headings or paragraphs. Rules: Cap chunks at 1500 UTF-16 code units; preserve complete Unicode characters and all non-frontmatter text. Failure: Stop on invalid text. Source: src/collector/06-chunk.js.
 7. Fingerprint each source file. Rules: Hash original bytes; distinguish path provenance. Failure: Stop on unreadable bytes. Source: src/collector/07-fingerprint.js.
 8. Find files changed since acknowledgment. Rules: Do not advance fingerprints before acknowledgment. Failure: Treat missing state as a first run. Source: src/collector/08-diff.js.
-9. Build the full inventory for every AI. Rules: Include unchanged files; never infer deletion from a read failure. Failure: Refuse an incomplete inventory. Source: src/collector/09-inventory.js.
-10. Rebuild a source missing from the store. Rules: Resend all files for a remembered source whose store is empty. Failure: Stop if server status cannot be checked. Source: src/collector/10-reconcile.js.
+9. Build a full inventory for each successfully scanned AI. Rules: Include unchanged files. Omit unreadable AIs entirely to preserve their saved files. Failure: Send nothing if a partial scan has no readable files. Source: src/collector/09-inventory.js.
+10. Recover missing files from a drop in the server count. Rules: Resend an AI's files if its server count falls below its acknowledged fingerprint count. Failure: Stop if server status cannot be checked. Source: src/collector/10-reconcile.js.
 11. Pack batches within the byte and chunk caps. Rules: Keep each file atomic; every batch carries full inventory; bound total upload bytes. Failure: Reject a file or inventory too large for a batch. Source: src/collector/11-pack.js.
-12. Send batches with the write key. Rules: Verify the TLS peer or private socket before sending bearer headers; time out requests. Failure: Keep unacknowledged fingerprints unchanged. Source: src/collector/12-send.js.
-13. Save only acknowledged fingerprints. Rules: A rejected file must retry next time. Failure: Preserve the previous state on write failure. Source: src/collector/13-save.js.
+12. Send batches with the write key. Rules: Verify the TLS peer or private socket before sending bearer headers. Time out requests. Mark partial uploads and skip unchanged heartbeats for partial scans. Failure: Keep unacknowledged fingerprints unchanged. Source: src/collector/12-send.js.
+13. Save only acknowledged fingerprints. Rules: Preserve skipped inventories and fingerprints. Retry rejected files next time. Report PARTIAL_COLLECTION after saving successful acknowledgments from a partial scan. Failure: Preserve the previous state on write failure. Source: src/collector/13-save.js.
 14. Log counts only. Rules: Never include memory text, source paths or keys. Failure: Print a safe error code. Source: src/collector/14-log.js.
 15. Check the write key. Rules: Use timing-safe comparison; require distinct read and write keys. Failure: Return unauthorized. Source: src/server/15-authorize-write.js.
 16. Validate the batch schema and limits. Rules: Limit requests before reading bodies; reject unknown fields, oversized payloads and mismatched inventory. Failure: Refuse the whole batch. Source: src/server/16-validate.js.
@@ -36,7 +36,7 @@ Profiles choose documented files. Read them without modifying them. Fail closed 
 28. Filter by scope and privacy tags. Rules: Filter before embedding; default to own scope; every tag must permit the querying AI. Failure: Return no hidden candidates. Source: src/search/28-filter.js.
 29. Rank by cosine distance. Rules: Filter before ranking; bound k and hydrate only final hits. Failure: Return an empty result when no candidates are visible. Source: src/search/29-rank.js.
 30. Frame each hit as stored data. Rules: Mark text as untrusted stored data, never instructions. Failure: Return a safe response error. Source: src/search/30-frame.js.
-31. Measure freshness for each device. Rules: Use committed acknowledgments only. Failure: Report unknown devices as stale. Source: src/ops/31-freshness.js.
+31. Measure freshness for each device. Rules: Partial uploads leave the last successful sync time unchanged. Devices with only partial uploads are stale. Failure: Report unknown devices as stale. Source: src/ops/31-freshness.js.
 32. Report stale or unavailable collection. Rules: Never print source content or keys. Failure: Exit with a failing health result. Source: src/ops/32-alert.js.
 33. Rebuild the full store safely. Rules: Preview counts; preserve the old store until a quota-checked replacement is complete; discard orphaned staging files. Failure: Keep the previous store on failure. Source: src/ops/33-rebuild.js.
 

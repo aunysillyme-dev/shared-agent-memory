@@ -84,7 +84,7 @@ The stdio transport exposes only `memory_search(query, scope, k, device)`. `scop
 - ChatGPT accepts an extracted export in the tool's `inbox/` folder when enabled.
 - Transcripts default off. Undocumented paths are omitted. [See every path](docs/where-is-my-memory.md).
 
-Detection checks documented folders and explicit project paths, without running the AI tools. Overrides in `sources.yaml` win. Files are read without following symlinks. Unreadable inputs abort collection, preserving the last inventory. Binary and oversize files are excluded.
+Detection checks documented folders and explicit project paths, without running the AI tools. Overrides in `sources.yaml` win. Files are read without following symlinks. Binary and oversize files are excluded.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -130,7 +130,10 @@ rules:
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-06-light.svg"><img src="docs/readme/section-06.svg" alt="06 / Reliable collection" width="550" height="40"></picture>
 
 - A lock prevents overlapping collectors. If an interrupted process leaves `COLLECTOR_LOCKED` or `SERVER_LOCKED`, pause scheduled collection and stop the tool's processes using that state directory. The relevant `collector.lock` or `server.lock` file in the state directory records its owner's PID. Remove the lock only after verifying it has no live owner, then restart the tool.
-- Full inventories travel with each batch.
+- Collection retries temporary read errors once after 200 ms. If a file remains unreadable or a saved path goes missing on retry, the collector skips that agent, preserves its saved files and syncs the others. Each batch includes a complete inventory for every agent it covers.
+- A partial run exits with `PARTIAL_COLLECTION`. If every selected agent is unreadable, collection exits with `UNREADABLE_SOURCE`. Restore access and run `collect` again, or wait for the next scheduled run. Rebuilds require every selected source to be readable.
+- Upgrade the server first. Starting with 0.1.4, a partial scan leaves the device's last successful sync time unchanged.
+- If the server reports fewer files for an agent than the collector previously confirmed, the next collection resends that agent's files. Counts alone cannot detect a replacement that leaves the total unchanged.
 - Fingerprints advance only for acknowledged files.
 - An empty inventory is refused.
 - Removing more than half and more than 20 stored file rows is refused.

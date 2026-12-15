@@ -24,7 +24,7 @@ steps:
     input: "Profiles and user overrides"
     output: "Selected sources"
     rules: "Explicit overrides replace defaults; apply traversal budgets to selected sources; transcripts default off"
-    failure: "Stop on invalid profiles or unreadable selected roots"
+    failure: "Stop on invalid profiles or overrides"
     module: "src/collector/03-discover.js"
   - id: 4
     group: "collector"
@@ -32,8 +32,8 @@ steps:
     what: "Read source files without modifying them"
     input: "Selected paths"
     output: "Capped text file records"
-    rules: "Require trusted, link-free ancestors; bound traversal and read bytes; abort on untrusted or unreadable inputs"
-    failure: "Preserve state and do not send an inventory"
+    rules: "Require trusted, link-free ancestors. Share traversal and byte limits across agents and retries. Retry temporary read errors once during collection"
+    failure: "Skip every path for an unreadable AI. Stop on trust or limit failures. Rebuilds require all selected inputs"
     module: "src/collector/04-read.js"
   - id: 5
     group: "collector"
@@ -74,19 +74,19 @@ steps:
   - id: 9
     group: "collector"
     title: "Inventory"
-    what: "Build the full inventory for every AI"
+    what: "Build a full inventory for each successfully scanned AI"
     input: "Readable selected sources"
     output: "Per-AI file paths"
-    rules: "Include unchanged files; never infer deletion from a read failure"
-    failure: "Refuse an incomplete inventory"
+    rules: "Include unchanged files. Omit unreadable AIs entirely to preserve their saved files"
+    failure: "Send nothing if a partial scan has no readable files"
     module: "src/collector/09-inventory.js"
   - id: 10
     group: "collector"
     title: "Reconcile"
-    what: "Rebuild a source missing from the store"
+    what: "Recover missing files from a drop in the server count"
     input: "Saved state and server inventory status"
     output: "Files requiring resend"
-    rules: "Resend all files for a remembered source whose store is empty"
+    rules: "Resend an AI's files if its server count falls below its acknowledged fingerprint count"
     failure: "Stop if server status cannot be checked"
     module: "src/collector/10-reconcile.js"
   - id: 11
@@ -104,7 +104,7 @@ steps:
     what: "Send batches with the write key"
     input: "Packed batches"
     output: "Server acknowledgments"
-    rules: "Verify the TLS peer or private socket before sending bearer headers; time out requests"
+    rules: "Verify the TLS peer or private socket before sending bearer headers. Time out requests. Mark partial uploads and skip unchanged heartbeats for partial scans"
     failure: "Keep unacknowledged fingerprints unchanged"
     module: "src/collector/12-send.js"
   - id: 13
@@ -113,7 +113,7 @@ steps:
     what: "Save only acknowledged fingerprints"
     input: "Acknowledgments and previous state"
     output: "Atomic state file"
-    rules: "A rejected file must retry next time"
+    rules: "Preserve skipped inventories and fingerprints. Retry rejected files next time. Report PARTIAL_COLLECTION after saving successful acknowledgments from a partial scan"
     failure: "Preserve the previous state on write failure"
     module: "src/collector/13-save.js"
   - id: 14
@@ -275,7 +275,7 @@ steps:
     what: "Measure freshness for each device"
     input: "Device acknowledgment timestamps"
     output: "Ages and stale flags"
-    rules: "Use committed acknowledgments only"
+    rules: "Partial uploads leave the last successful sync time unchanged. Devices with only partial uploads are stale"
     failure: "Report unknown devices as stale"
     module: "src/ops/31-freshness.js"
   - id: 32
