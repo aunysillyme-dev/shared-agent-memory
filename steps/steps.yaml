@@ -41,7 +41,7 @@ steps:
     what: "Normalize encoding and frontmatter"
     input: "Text bytes"
     output: "Normalized text"
-    rules: "Decode UTF-8 or BOM-marked UTF-16; remove only leading frontmatter"
+    rules: "Decode UTF-8 or BOM-marked UTF-16 and remove only leading frontmatter, including an empty block"
     failure: "Reject invalid encoding"
     module: "src/collector/05-normalize.js"
   - id: 6
