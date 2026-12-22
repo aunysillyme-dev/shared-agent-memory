@@ -4,6 +4,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve the first section of a note when empty frontmatter precedes a horizontal rule. Rebuild to refresh affected notes indexed by earlier versions.
+
 ## [0.1.4] - 2026-12-15
 
 ### Fixed

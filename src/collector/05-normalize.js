@@ -10,5 +10,5 @@ export function normalize(bytes,adapter='text') {
     if(!Array.isArray(data)) throw new SamError('INVALID_EXPORT');
     text=data.flatMap(c=>Object.values(c.mapping||{}).flatMap(n=>(n.message?.content?.parts||[]).filter(p=>typeof p==='string'))).join('\n\n');
   }
-  return text.replace(/^---\n[\s\S]*?\n---(?:\n|$)/,'');
+  return text.replace(/^---\n(?:[^\n]*\n)*?---(?:\n|$)/,'');
 }

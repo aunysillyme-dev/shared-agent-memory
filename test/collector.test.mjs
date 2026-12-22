@@ -10,6 +10,14 @@ test('02 config respects XDG and keeps keys in memory',t=>{const d=home(t);const
 test('03 discover uses explicit overrides',t=>{const d=home(t);configure(d,undefined,[{ai:'synthetic',pattern:d+'/*.md',enabled:true}]);const c=loadConfig(envFor(d));assert.equal(discover(c,envFor(d))[0].ai,'synthetic');});
 test('04 read caps, binary and symlink exclusion, sources remain unchanged',t=>{const d=home(t);fs.writeFileSync(d+'/a.md','test');fs.writeFileSync(d+'/b.md',Buffer.from([0,1]));fs.writeFileSync(d+'/big.md','x'.repeat(262145));fs.symlinkSync(d+'/a.md',d+'/link.md');const result=read([{ai:'synthetic',pattern:d+'/*.md',enabled:true}]);assert.equal(result.length,1);assert.equal(fs.readFileSync(d+'/a.md','utf8'),'test');});
 test('05 normalize BOM, line endings, frontmatter and exports',()=>{assert.equal(normalize(Buffer.from('\ufeff---\r\ntype: memory\r\n---\r\nText\r\n')),'Text\n');assert.equal(normalize(Buffer.from([255,254,65,0])),'A');assert.throws(()=>normalize(Buffer.from([255])),/INVALID_ENCODING/);const data=[{mapping:{a:{message:{content:{parts:['garden',{ignore:true}]}}}}}];assert.equal(normalize(Buffer.from(JSON.stringify(data)),'chatgpt-export'),'garden');});
+test('05 normalize stops at the first closing delimiter, even for empty frontmatter', () => {
+  const body = 'First section\n---\nSecond section\n';
+  assert.equal(normalize(Buffer.from('---\n---\n' + body)), body);
+  assert.equal(normalize(Buffer.from('---\r\n---\r\nText')), 'Text');
+  assert.equal(normalize(Buffer.from('---\n---')), '');
+  assert.equal(normalize(Buffer.from('---\ntitle: note\n---\n' + body)), body);
+  assert.equal(normalize(Buffer.from('---\nNo closing line')), '---\nNo closing line');
+});
 test('06 chunk preserves text and obeys cap',()=>{const s='# Header\n\n'+('long paragraph\n\n'.repeat(300));const chunks=chunk(s);assert.equal(chunks.join(''),s);assert.ok(chunks.every(s=>s.length<=1500));assert.deepEqual(chunk(''),[]);});
 test('07 fingerprint is SHA-256 over original bytes',()=>assert.equal(fingerprint(Buffer.from('abc')),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'));
 test('08 diff includes only unacknowledged or changed files',()=>{const f={ai:'test',path:'/a',fingerprint:'v'};assert.deepEqual(diff([f],{[fileId(f)]:'v'}),[]);assert.deepEqual(diff([f],{}),[f]);});
