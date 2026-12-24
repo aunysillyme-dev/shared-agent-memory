@@ -16,15 +16,53 @@
 
 **Without:** your tools keep separate memory files, and useful context stays in the tool that learned it.
 
-**With:** the memory files you choose are collected into one SQLite store, scanned before storing, and searchable from every AI through one MCP tool, `memory_search`. Add a YAML profile to support another tool.
+**With:** the memory files you choose are collected into one SQLite store, scanned before storing, and searchable through one MCP tool, `memory_search`, from any host that supports MCP stdio. Collection needs a profile. Claude Code, Codex CLI and Gemini CLI are built in, and you can add another in YAML.
+
+**Before you run it** (macOS or Linux)
+
+- Node 22.13.0 or newer on the 22.x line, or Node 23.5.0 and later.
+- [gitleaks](https://github.com/gitleaks/gitleaks) on your `PATH`. A missing or failed scanner refuses the whole batch.
+- [Ollama](https://ollama.com/download) running, with `ollama pull nomic-embed-text`.
+- `socat`. Ollama serves plain HTTP, which this tool refuses, so the example puts a private Unix socket in front of it.
+- Source files and folders that only you can write to. If you see `SOURCE_NOT_TRUSTED`, run `chmod -R go-w` on your AI tool folders and the project folder.
+
+**Smallest working example**
+
+Terminal 1. Setup shows the detected sources and asks before writing. The server then stays running.
 
 ```sh
-npx shared-agent-memory
+npm install -g shared-agent-memory
+export SAM_WRITE_KEY="$(openssl rand -hex 32)"
+export SAM_READ_KEY="$(openssl rand -hex 32)"
+export SAM_OLLAMA_URL="unix://$HOME/.ollama-sock/ollama.sock"
+mkdir -p -m 700 ~/.ollama-sock
+socat UNIX-LISTEN:$HOME/.ollama-sock/ollama.sock,fork,mode=600 TCP:127.0.0.1:11434 &
+shared-agent-memory
+shared-agent-memory serve
 ```
 
-Requires Node 22.13.0 or newer on the 22.x line, or Node 23.5.0 and later, with `node:sqlite`. Setup shows detected sources and asks for confirmation or edits. It prints companion install commands when needed. It never installs companions or edits an AI tool's configuration.
+Terminal 2, with the same three variables set:
 
-**For agents:** read [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md). Run setup headless with `npx shared-agent-memory --yes`.
+```sh
+shared-agent-memory collect
+shared-agent-memory doctor
+shared-agent-memory search "project conventions" --scope all
+```
+
+Each hit names the AI, device and file it came from. `--scope all` searches every tool's memory. Without it, a search covers one AI's own files.
+
+To search from an AI tool, add an MCP server with the command `shared-agent-memory`, the arguments `mcp --ai codex-cli` and `SAM_READ_KEY` in its environment. Then ask it to search shared memory with scope `all`.
+
+**Limits**
+
+- Setup never installs companions, stores keys or edits an AI tool's configuration.
+- The scheduled collector runs only when your scheduler inherits `SAM_WRITE_KEY`.
+- Transcripts are off by default. Only documented paths are collected.
+- Anyone holding `SAM_READ_KEY` can search as any AI. Use separate servers and keys if you need a security boundary.
+
+**For agents:** read [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md). Run setup headless with `shared-agent-memory --yes`.
+
+Part of [Auny's open-source agent tools](https://github.com/aunysillyme/.github/blob/main/set.json).
 
 [Watch the pipeline](docs/explainer.html) · [How it works](docs/how-it-works.md) · [Open an issue](https://github.com/aunysillyme-dev/shared-agent-memory/issues)
 
@@ -53,15 +91,17 @@ Requires Node 22.13.0 or newer on the 22.x line, or Node 23.5.0 and later, with 
 1. Supply distinct `SAM_WRITE_KEY` and `SAM_READ_KEY` through your environment. Keys stay out of files, logs and URLs.
 2. Let the scheduler inherit the write key from your environment manager. Setup never persists it.
 3. Use the same device identity on every collection from this machine.
-4. Configure a trusted Ollama endpoint, then start the server, check the install, collect and search:
+4. Configure a trusted Ollama endpoint, then start the server, collect, check the install and search:
 
 ```sh
 shared-agent-memory serve
 # In another terminal with the same key configuration
-shared-agent-memory doctor
 shared-agent-memory collect
-shared-agent-memory search "project conventions"
+shared-agent-memory doctor
+shared-agent-memory search "project conventions" --scope all
 ```
+
+`doctor` reports `ok` after the first collection.
 
 For a search term that starts with a dash, use `shared-agent-memory search -- "--example"`.
 
