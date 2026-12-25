@@ -7,6 +7,7 @@
 - [README](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/README.md): Install and use.
 - [Pipeline](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/how-it-works.md): Generated step flow.
 - [Profiles](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/where-is-my-memory.md): Source locations.
+- [HTTP and MCP](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/api.md): Search, age penalties, core memories and revisions.
 - [Explainer](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/explainer.html): Interactive page of the pipeline.
 - [Build brief](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/ai-brief.md): Implementation contract.
 

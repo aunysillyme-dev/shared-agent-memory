@@ -4,6 +4,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+
+- Rank visible memories across agents by relevance and age. Each hit reports its timestamp, age penalty and adjusted distance.
+- Mark core identity files exempt from aging and use explicit revisions to replace outdated notes. Set `includeSuperseded` to inspect earlier visible revisions.
+
 ### Fixed
 
 - Preserve the first section of a note when empty frontmatter precedes a horizontal rule. Rebuild to refresh affected notes indexed by earlier versions.

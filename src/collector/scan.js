@@ -19,7 +19,9 @@ function reader() {
     const chunks = chunk(text);
     chunkCount += chunks.length;
     demand(chunkCount <= SOURCE_LIMITS.chunks, 'SOURCE_LIMIT_EXCEEDED');
-    return { ai:file.ai, path:file.path, fingerprint:fingerprint(file.bytes), chunks };
+    const entry = { ai:file.ai, path:file.path, fingerprint:fingerprint(file.bytes), chunks };
+    if (file.modifiedAt !== undefined) entry.modifiedAt = file.modifiedAt;
+    return entry;
   }, budget);
 }
 

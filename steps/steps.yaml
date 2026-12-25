@@ -31,7 +31,7 @@ steps:
     title: "Read"
     what: "Read source files without modifying them"
     input: "Selected paths"
-    output: "Capped text file records"
+    output: "Capped text file records with file modification times when available"
     rules: "Require trusted, link-free ancestors. Share traversal and byte limits across agents and retries. Retry temporary read errors once during collection"
     failure: "Skip every path for an unreadable AI. Stop on trust or limit failures. Rebuilds require all selected inputs"
     module: "src/collector/04-read.js"
@@ -140,7 +140,7 @@ steps:
     what: "Validate the batch schema and limits"
     input: "JSON body"
     output: "Validated batch"
-    rules: "Limit requests before reading bodies; reject unknown fields, oversized payloads and mismatched inventory"
+    rules: "Limit requests before reading bodies. Validate optional modifiedAt in Unix milliseconds. Reject unknown fields, oversized payloads and mismatched inventory"
     failure: "Refuse the whole batch"
     module: "src/server/16-validate.js"
   - id: 17
@@ -185,7 +185,7 @@ steps:
     what: "Link copies held by different AIs"
     input: "Content hashes and file provenance"
     output: "Provenance links"
-    rules: "Keep device, AI, path and chunk ordinal"
+    rules: "Keep device, AI, path and chunk ordinal. Track age separately for each source"
     failure: "Abort the transaction on invalid links"
     module: "src/server/21-link.js"
   - id: 22
@@ -203,7 +203,7 @@ steps:
     what: "Write the batch in one transaction"
     input: "Vectors, links and deletion plan"
     output: "Committed rows"
-    rules: "Enforce corpus quotas in the transaction; roll back on failure"
+    rules: "Preserve the age of unchanged chunks from the same source. Enforce corpus quotas in the transaction and roll back on failure"
     failure: "Keep the previous store intact"
     module: "src/server/23-write.js"
   - id: 24
@@ -254,10 +254,10 @@ steps:
   - id: 29
     group: "search"
     title: "Rank"
-    what: "Rank by cosine distance"
-    input: "Visible candidates and query vector"
-    output: "Nearest hits"
-    rules: "Filter before ranking; bound k and hydrate only final hits"
+    what: "Rank by cosine distance and age"
+    input: "Visible candidates, query vector and server ranking rules"
+    output: "Top k hits by adjusted distance"
+    rules: "Use only visible revisions. Hide superseded revisions by default. Exempt core files from age penalties. Apply the penalty before selecting k and load text only for final hits"
     failure: "Return an empty result when no candidates are visible"
     module: "src/search/29-rank.js"
   - id: 30
@@ -266,7 +266,7 @@ steps:
     what: "Frame each hit as stored data"
     input: "Ranked hits"
     output: "Data-only search response"
-    rules: "Mark text as untrusted stored data, never instructions"
+    rules: "Return raw distance and ranking details. Mark text as untrusted stored data, never instructions"
     failure: "Return a safe response error"
     module: "src/search/30-frame.js"
   - id: 31
@@ -293,6 +293,6 @@ steps:
     what: "Rebuild the full store safely"
     input: "Confirmed full collection and store"
     output: "Replaced index"
-    rules: "Preview counts; preserve the old store until a quota-checked replacement is complete; discard orphaned staging files"
+    rules: "Preview counts. Preserve unchanged chunk ages. Keep the old store until a quota-checked replacement is complete. Discard orphaned staging files"
     failure: "Keep the previous store on failure"
     module: "src/ops/33-rebuild.js"

@@ -29,7 +29,18 @@ test('search options can appear before or after the search text', async t => {
   assert.match(JSON.parse(baseline.stdout).hits[0].data,/fern/);
   const reordered = cli(dir,['search','--scope','all','fern']);
   assert.equal(reordered.status,0,reordered.stderr);
-  assert.equal(reordered.stdout,baseline.stdout);
+  // The query clock advances between invocations. Compare everything except
+  // the two derived fields, and check their relationship on each response.
+  function stable(stdout) {
+    const response = JSON.parse(stdout);
+    for (const hit of response.hits) {
+      const {agePenalty, adjustedDistance, ...fixed} = hit.ranking;
+      assert.equal(adjustedDistance, hit.distance + agePenalty);
+      hit.ranking = fixed;
+    }
+    return response;
+  }
+  assert.deepEqual(stable(reordered.stdout), stable(baseline.stdout));
   const literal = cli(dir,['search','--','--no-activate']);
   assert.equal(literal.status,0,literal.stderr);
   assert.ok(JSON.parse(literal.stdout).hits.length);

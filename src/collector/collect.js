@@ -14,6 +14,10 @@ import { collectScan,completeScan } from './scan.js';
 export function snapshot(config,env=process.env) {
  return completeScan(config.device,discover(config,env,{checkPresence:false}));
 }
+// Older servers validate an exact set of fields on each file.
+export function filesForServer(files,capabilities) {
+ return capabilities.supportsModifiedAt===true?files:files.map(({modifiedAt,...file})=>file);
+}
 export async function collect(config,{env=process.env,force=false}={}) {
  const release=lock(config.stateDir);
  try {
@@ -36,7 +40,7 @@ export async function collect(config,{env=process.env,force=false}={}) {
     await request(config.server,`/status?device=${encodeURIComponent(config.device)}&unchanged=1`,config.writeKey);
     return log({files:current.files.length});
   }
-  const batches=pack(config.device,current.inventory,changed);let fingerprints=state.fingerprints;
+  const batches=pack(config.device,current.inventory,filesForServer(changed,status));let fingerprints=state.fingerprints;
   await send(config.server,config.writeKey,batches,(acks,batch)=>{
     fingerprints=acknowledgedState(fingerprints,batch.files,acks,current.inventory);
     save(stateFile,{fingerprints,inventory:savedInventory});

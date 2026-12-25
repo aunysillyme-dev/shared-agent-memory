@@ -1,5 +1,5 @@
 import path from 'node:path';
-import {snapshot} from '../collector/collect.js';
+import {filesForServer,snapshot} from '../collector/collect.js';
 import {lock} from '../collector/01-lock.js';
 import {fileId} from '../collector/08-diff.js';
 import {pack} from '../collector/11-pack.js';
@@ -16,11 +16,14 @@ export async function rebuild(config,{dry=false,confirm=false,env=process.env}={
   if(dry)return counts;
   demand(confirm,'REBUILD_CONFIRM_REQUIRED');
   demand(counts.files>0,'EMPTY_INVENTORY',409);
-  const batches=pack(config.device,current.inventory,current.files);
+  // Preflight the required fields. Only pack optional dates for peers that
+  // accept them, so they never cost older servers a batch or a size limit.
+  const legacy=pack(config.device,current.inventory,filesForServer(current.files,{}));
   const stateFile=path.join(config.stateDir,'fingerprints.json');
   const begin=await request(config.server,'/rebuild/start',config.writeKey,{device:config.device,inventory:current.inventory});
   const route='/rebuild/'+begin.id;
   try{
+   const batches=begin.supportsModifiedAt===true?pack(config.device,current.inventory,current.files):legacy;
    for(const batch of batches)
     await request(config.server,route+'/batch',config.writeKey,batch);
 

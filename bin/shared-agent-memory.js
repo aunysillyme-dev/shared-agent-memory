@@ -7,7 +7,7 @@ const help = [
   'Usage: shared-agent-memory [command] [options]',
   'Use search -- <query> when your query starts with a dash.',
   'Commands: setup, detect, collect, serve, search, mcp, doctor, rebuild, uninstall, restore',
-  'Options: --help, --version, --host <address>, --port <port>, --ai <name>, --scope <own|name|all>, --k <count>, --device <name>, --embedder <ollama|hash>, --scanner <gitleaks|builtin>, --yes, --no-activate, --dry, --purge, --confirm',
+  'Options: --help, --version, --host <address>, --port <port>, --ai <name>, --scope <own|name|all>, --k <count>, --device <name>, --include-superseded, --embedder <ollama|hash>, --scanner <gitleaks|builtin>, --yes, --no-activate, --dry, --purge, --confirm',
   'Keys: SAM_WRITE_KEY and SAM_READ_KEY, supplied through the environment.',
 ].join('\n') + '\n';
 const commands = new Set(['setup','detect','collect','serve','search','mcp','doctor','rebuild','uninstall','restore']);
@@ -21,7 +21,7 @@ function parseCommand() {
         'no-activate': {type:'boolean'}, dry: {type:'boolean'}, purge: {type:'boolean'},
         confirm: {type:'boolean'}, host: {type:'string'}, port: {type:'string'},
         ai: {type:'string'}, scope: {type:'string'}, k: {type:'string'},
-        device: {type:'string'}, embedder: {type:'string'}, scanner: {type:'string'},
+        device: {type:'string'}, 'include-superseded': {type:'boolean'}, embedder: {type:'string'}, scanner: {type:'string'},
       },
     });
   } catch {
@@ -77,6 +77,7 @@ try {
           ai: flags.ai || 'codex-cli',
           scope: flags.scope || 'own',
           k: Number(flags.k || 10),
+          includeSuperseded: flags['include-superseded'],
           ...(flags.device ? {device:flags.device} : {}),
         });
         console.log(JSON.stringify(await request(config.server,'/search',config.readKey,query)));

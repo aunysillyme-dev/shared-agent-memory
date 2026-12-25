@@ -25,5 +25,5 @@ export function loadConfig(env=process.env,home=env.HOME||env.USERPROFILE||os.ho
   demand(!writeKey||!readKey||writeKey!==readKey,'KEYS_MUST_DIFFER');
   const sourcesText=readFiles?trustedOptional(path.join(configDir,'sources.yaml')):'';
   const privacy=readFiles?parseYaml(trustedOptional(path.join(configDir,'privacy-tags.yaml'),'rules: []')):{rules:[]};
-  return {home,configDir,stateDir,server,localSocket,ollamaAddress:env.SAM_OLLAMA_URL||stored.ollama||'',tlsCert:env.SAM_TLS_CERT_FILE,tlsKey:env.SAM_TLS_KEY_FILE,device:stored.device||os.hostname(),project:stored.project||process.cwd(),database:path.join(stateDir,'memory.db'),sources:sourcesText?parseYaml(sourcesText):null,privacy,writeKey,readKey};
+  return {ranking:stored.ranking,home,configDir,stateDir,server,localSocket,ollamaAddress:env.SAM_OLLAMA_URL||stored.ollama||'',tlsCert:env.SAM_TLS_CERT_FILE,tlsKey:env.SAM_TLS_KEY_FILE,device:stored.device||os.hostname(),project:stored.project||process.cwd(),database:path.join(stateDir,'memory.db'),sources:sourcesText?parseYaml(sourcesText):null,privacy,writeKey,readKey};
 }

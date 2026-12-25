@@ -13,7 +13,7 @@ function unchanged(a, b) {
   return sameIdentity(a, b) && a.size === b.size && a.mtimeMs === b.mtimeMs;
 }
 
-function sourceBytes(file, stat, budget) {
+function readSource(file, stat, budget) {
   if (stat.size > LIMITS.fileBytes) return;
   let fd;
   try {
@@ -32,7 +32,11 @@ function sourceBytes(file, stat, budget) {
     demand(count === before.size && unchanged(before, after), 'SOURCE_CHANGED_DURING_READ');
     const data = bytes.subarray(0, count);
     const bom = data[0] === 0xff && data[1] === 0xfe || data[0] === 0xfe && data[1] === 0xff;
-    if (bom || !data.includes(0)) return data;
+    if (!bom && data.includes(0)) return;
+    // Use the same open descriptor as the bytes. The walk can predate an edit.
+    const modifiedAt = Math.floor(after.mtimeMs);
+    return Number.isSafeInteger(modifiedAt) && modifiedAt >= 0 && modifiedAt <= 8640000000000000
+      ? { bytes: data, modifiedAt } : { bytes: data };
   } catch (error) {
     if (error instanceof SamError) throw error;
     if (error.code === 'ELOOP' || error.code === 'ENOENT') throw new SamError('SOURCE_CHANGED_DURING_READ');
@@ -51,8 +55,8 @@ export function read(sources, mapFile = file => file, budget = {walk:sourceWalkB
   }
   const files = [];
   for (const { stat, ...file } of matches.values()) {
-    const bytes = sourceBytes(file.path, stat, budget);
-    if (bytes !== undefined) files.push(mapFile({ ...file, bytes }));
+    const source = readSource(file.path, stat, budget);
+    if (source) files.push(mapFile({ ...file, ...source }));
   }
   return files;
 }
