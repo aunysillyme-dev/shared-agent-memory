@@ -108,7 +108,7 @@ For a search term that starts with a dash, use `shared-agent-memory search -- "-
 5. Point an MCP host at the `shared-agent-memory` command with arguments `mcp --ai <profile tool>`, for example `mcp --ai codex-cli`.
 6. Supply `SAM_READ_KEY` in that host's environment.
 
-The stdio transport exposes only `memory_search(query, scope, k, device)`. `scope` defaults to `own`.
+The stdio transport exposes only `memory_search(query, scope, k, device, includeSuperseded)`. `scope` defaults to `own`.
 
 - Configure separate server processes and keys if AI identities need a security boundary.
 - A client holding the shared read key can choose its AI identity.
@@ -135,6 +135,24 @@ Detection checks documented folders and explicit project paths, without running 
 - SQLite with sqlite-vec holds text, vectors, provenance and tags.
 - Ollama supplies `nomic-embed-text` embeddings with 768 dimensions.
 - The deterministic hash embedder is for tests and explicit `--embedder hash` runs. It is useful for exercising the pipeline, with weaker semantic ranking.
+
+Search favors recent notes when two matches are close. The same age penalty applies across agents. It adds 0.10 to cosine distance after 90 days by default and approaches 0.20 over time. Each hit shows the original distance and how age affected its rank.
+
+To keep an identity note free of age penalties or replace a stale note across agents, merge this `ranking` field into the server's `config.json` and restart the server. Use exact `source.path` values from your own search results.
+
+```json
+{
+  "ranking": {
+    "rules": [
+      {"path": "/notes/identity.md", "core": true},
+      {"path": "/notes/old-loader.md", "ai": "codex-cli", "topic": "app.loader", "revision": 1},
+      {"path": "/notes/new-loader.md", "ai": "claude-code", "topic": "app.loader", "revision": 2}
+    ]
+  }
+}
+```
+
+With `--scope all`, the Claude note replaces the Codex note in results when both are visible. Add `--include-superseded` to search both. A code refactor alone leaves the old note searchable. Update the source note or assign a higher revision to its replacement. [Ranking settings and upgrade instructions](docs/api.md#ranking).
 
 The local server uses `server.sock` in its private state directory. The previous default loopback address migrates automatically. If the path is too long for a Unix socket, give the server a shorter path through `SAM_SOCKET_PATH` and set `server` in each client's config to the matching `unix:///absolute/path.sock` URL. The socket's parent must be owned by you and accessible only to your account. After an interrupted server exits, verify it is stopped before removing a leftover socket. TCP requires TLS.
 

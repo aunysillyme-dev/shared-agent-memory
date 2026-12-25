@@ -38,7 +38,7 @@ Generated from steps/steps.yaml. Change the registry, then run `npm run docs`.
 26. [Authorize read](../steps/26-authorize-read.md): Check the read key.
 27. [Embed query](../steps/27-embed-query.md): Embed the search query.
 28. [Filter](../steps/28-filter.md): Filter by scope and privacy tags.
-29. [Rank](../steps/29-rank.md): Rank by cosine distance.
+29. [Rank](../steps/29-rank.md): Rank by cosine distance and age.
 30. [Frame](../steps/30-frame.md): Frame each hit as stored data.
 
 ## Ops

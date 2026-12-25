@@ -1,3 +1,4 @@
+import {chunkTimes} from './chunk-times.js';
 import {DatabaseSync} from 'node:sqlite';import {createRequire} from 'node:module';import fs from 'node:fs';import path from 'node:path';
 import {ensureDir,noLinks} from '../../lib/files.js';import {LIMITS} from '../../lib/constants.js';import {demand,SamError} from '../../lib/errors.js';
 const require=createRequire(import.meta.url);
@@ -67,7 +68,8 @@ export function sqliteStore(file,embedderId){
  const identity=db.prepare('SELECT value FROM meta WHERE key=?').get('embedder');
  if(identity&&identity.value!==embedderId){db.close();demand(false,'EMBEDDER_MISMATCH');}
  db.prepare('INSERT OR IGNORE INTO meta VALUES (?,?)').run('embedder',embedderId);
- try{initializeUsage(db);}catch(e){db.close();throw e;}
+ let times;
+ try{initializeUsage(db);times=chunkTimes(db);}catch(e){db.close();throw e;}
  const usageRow=db.prepare('SELECT devices,files,links,documents,textBytes FROM corpus_usage WHERE id=1');
  const store={
   db,close:()=>db.close(),
@@ -98,7 +100,7 @@ export function sqliteStore(file,embedderId){
    const rows=db.prepare('SELECT ai,COUNT(*) AS count FROM files WHERE device=? GROUP BY ai LIMIT ?').all(device,CORPUS_LIMITS.files+1);
    demand(rows.length<=CORPUS_LIMITS.files,'CORPUS_LIMIT',507);
    const sources=Object.fromEntries(rows.map(row=>[row.ai,row.count]));
-   return {sources,known:!!db.prepare('SELECT device FROM devices WHERE device=?').get(device)};
+   return {supportsModifiedAt:true,sources,known:!!db.prepare('SELECT device FROM devices WHERE device=?').get(device)};
   },
   freshness(){
    demand(usageRow.get().devices<=CORPUS_LIMITS.devices,'CORPUS_LIMIT',507);
@@ -111,9 +113,18 @@ export function sqliteStore(file,embedderId){
   },
   insertDocuments(docs){for(const [hash,entry] of docs){const r=db.prepare('INSERT INTO documents(hash,text) VALUES (?,?)').run(hash,entry.text);db.prepare('INSERT INTO vectors(rowid,embedding) VALUES (?,?)').run(BigInt(r.lastInsertRowid),Buffer.from(new Float32Array(entry.vector).buffer));}},
   replaceFile(device,f){db.prepare('DELETE FROM files WHERE device=? AND ai=? AND path=?').run(device,f.ai,f.path);db.prepare('INSERT INTO files VALUES (?,?,?,?)').run(device,f.ai,f.path,f.fingerprint);},
-  insertLinks(device,links){for(const l of links){const doc=db.prepare('SELECT id FROM documents WHERE hash=?').get(l.hash);db.prepare('INSERT INTO links VALUES (?,?,?,?,?,?)').run(device,l.ai,l.path,l.ordinal,doc.id,JSON.stringify(l.tags));}},
+  insertLinks(device,links){
+   const lookup=db.prepare('SELECT id FROM documents WHERE hash=?');
+   const insert=db.prepare('INSERT INTO links VALUES (?,?,?,?,?,?)');
+   const now=Date.now();
+   for(const link of links){
+    const doc=lookup.get(link.hash);
+    insert.run(device,link.ai,link.path,link.ordinal,doc.id,JSON.stringify(link.tags));
+    times.remember(device,link,doc.id,now);
+   }
+  },
   removeFile:(device,ai,p)=>db.prepare('DELETE FROM files WHERE device=? AND ai=? AND path=?').run(device,ai,p),
-  prune(){db.exec('DELETE FROM vectors WHERE rowid IN (SELECT id FROM documents d WHERE NOT EXISTS (SELECT 1 FROM links WHERE document=d.id)); DELETE FROM documents WHERE NOT EXISTS (SELECT 1 FROM links WHERE document=documents.id)');},
+  prune(){times.prune();db.exec('DELETE FROM vectors WHERE rowid IN (SELECT id FROM documents d WHERE NOT EXISTS (SELECT 1 FROM links WHERE document=d.id)); DELETE FROM documents WHERE NOT EXISTS (SELECT 1 FROM links WHERE document=documents.id)');},
   candidates:()=>db.prepare('SELECT l.device,l.ai,l.path,l.ordinal,l.document,l.tags,d.text FROM links l JOIN documents d ON d.id=l.document').all().map(r=>({...r,tags:JSON.parse(r.tags)})),
   retag(rules){
    const page=db.prepare('SELECT l.rowid AS linkId,l.path,d.text FROM links l JOIN documents d ON d.id=l.document WHERE l.rowid>? ORDER BY l.rowid LIMIT 100');
@@ -136,6 +147,12 @@ export function sqliteStore(file,embedderId){
    const {where,values}=visibleWhere(criteria);
    return !!db.prepare(`SELECT 1 FROM links l WHERE ${where} LIMIT 1`).get(...values);
   },
+  *visibleFiles(criteria){
+   const {where,values}=visibleWhere(criteria);
+   const statement=db.prepare(`SELECT l.rowid AS cursor,l.device,l.ai,l.path FROM links l
+    WHERE ${where} AND l.rowid>? ORDER BY l.rowid LIMIT ?`);
+   yield* pagedRows(statement,...values);
+  },
   *visibleDocumentIds(criteria){
    const {where,values}=visibleWhere(criteria);
    const statement=db.prepare(`SELECT DISTINCT l.document AS cursor FROM links l
@@ -144,7 +161,8 @@ export function sqliteStore(file,embedderId){
   },
   *visibleLinks(criteria,ids){
    const {where,values}=visibleWhere(criteria);
-   const statement=db.prepare(`SELECT l.rowid AS cursor,l.device,l.ai,l.path,l.ordinal,l.document,l.tags FROM links l
+   const statement=db.prepare(`SELECT l.rowid AS cursor,l.device,l.ai,l.path,l.ordinal,l.document,l.tags,
+    t.timestamp,t.timeSource FROM links l JOIN chunk_times t USING(device,ai,path,document)
     WHERE ${where} AND l.document IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
     AND l.rowid>? ORDER BY l.rowid LIMIT ?`);
    for(const {cursor,...row} of pagedRows(statement,...values,JSON.stringify(ids))){
@@ -183,8 +201,8 @@ export function sqliteStore(file,embedderId){
     for(const row of pagedRows(files,device)){
      check();store.replaceFile(device,row);
     }
-    const links=staging.db.prepare(`SELECT l.rowid AS cursor,l.ai,l.path,l.ordinal,l.tags,d.hash
-     FROM links l JOIN documents d ON d.id=l.document WHERE l.rowid>? ORDER BY l.rowid LIMIT ?`);
+    const links=staging.db.prepare(`SELECT l.rowid AS cursor,l.ai,l.path,l.ordinal,l.tags,d.hash,t.timestamp,t.timeSource
+     FROM links l JOIN documents d ON d.id=l.document JOIN chunk_times t USING(device,ai,path,document) WHERE l.rowid>? ORDER BY l.rowid LIMIT ?`);
     store.insertLinks(device,(function*(){
      for(const row of pagedRows(links)){check();yield {...row,tags:JSON.parse(row.tags)};}
     })());

@@ -1,3 +1,4 @@
+import {rankingPolicy} from '../search/ranking-policy.js';
 import {lock} from '../collector/01-lock.js';
 import path from 'node:path';import crypto from 'node:crypto';
 import { listener } from './listener.js';
@@ -20,9 +21,10 @@ async function body(req,check){
 }
 export async function serve(config,options={}){
  demand(config.writeKey&&config.readKey,'MISSING_KEYS');demand(config.writeKey!==config.readKey,'KEYS_MUST_DIFFER');
+ const ranking=rankingPolicy(config.ranking);
  const {embedder,scanner}=adapters(config,options);const rules=privacyRules(config.privacy);const release=lock(config.stateDir,'server.lock');let store;
  try{discardRebuildArtifacts(config.stateDir);store=sqliteStore(config.database,embedder.id);store.retag(rules);}catch(e){if(store)store.close();release();throw e;}
- const context={store,embedder,scanner,rules};const sessions=new Map();
+ const context={store,embedder,scanner,rules,ranking};const sessions=new Map();
  const mutate=mutationQueue();
  const reserveWrite=requestSlots(SERVER_LIMITS.mutations),reserveRead=requestSlots(SERVER_LIMITS.reads);
  function writeRequest(req,res,prepare){
@@ -62,7 +64,7 @@ export async function serve(config,options={}){
       demand(sessions.size===0,'REBUILD_IN_PROGRESS',409);
       const id=crypto.randomUUID(),file=path.join(config.stateDir,`rebuild-${id}.db`);
       sessions.set(id,{store:sqliteStore(file,embedder.id),file,device:input.device,inventory:input.inventory,created:Date.now()});
-      return {id};
+      return {id,supportsModifiedAt:true};
      };
     });
    }else if(req.method==='POST'&&/^\/rebuild\/[a-f0-9-]+\/(batch|commit|cancel)$/.test(url.pathname)){
