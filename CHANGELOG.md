@@ -4,6 +4,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Upgrade the server first, then the collectors. Existing notes start aging at upgrade. To backfill earlier file dates, run `shared-agent-memory rebuild --dry` and then `shared-agent-memory rebuild --confirm` on each device. [Configure ranking and core files](https://github.com/aunysillyme-dev/shared-agent-memory/blob/v0.2.0/docs/api.md#ranking).
+
 ### Added
 
 - Rank visible memories across agents by relevance and age. Each hit reports its timestamp, age penalty and adjusted distance.
