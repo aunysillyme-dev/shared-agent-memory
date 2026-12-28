@@ -1,3 +1,5 @@
+<p align="center"><b>English</b> | <a href="docs/README.zh-CN.md">简体中文</a></p>
+
 # shared-agent-memory
 
 <picture>
@@ -10,38 +12,45 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D22.13.0-0E1712?style=flat-square&logo=nodedotjs&logoColor=3DF07A&labelColor=0E1712)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0E1712?style=flat-square&logo=opensourceinitiative&logoColor=3DF07A&labelColor=0E1712)](LICENSE)
 
-**Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory**
+**Shared memory for AI coding agents: local, secret-scanned SQLite vector store and MCP search shared across Claude Code, Codex, Cursor, Gemini CLI and OpenCode**
 
 ![shared-agent-memory trailer: memory files from Claude Code, Codex CLI and Gemini CLI are collected, scanned and searched over MCP](docs/shared-agent-memory-trailer.gif)
 
-**Without:** your tools keep separate memory files, and useful context stays in the tool that learned it.
+[Interactive pipeline explainer](https://aunysillyme.dev/projects/shared-agent-memory/explainer/) · [How it works](docs/how-it-works.md) · [Where memory lives](docs/where-is-my-memory.md) · [Operations guide](docs/operations.md)
 
-**With:** the memory files you choose are collected into one SQLite store, scanned before storing, and searchable through one MCP tool, `memory_search`, from any host that supports MCP stdio. Collection needs a profile. Claude Code, Codex CLI and Gemini CLI are built in, and you can add another in YAML.
+**Why I built this:** I use Claude Code, Codex CLI, Cursor, Gemini CLI and OpenCode on the same projects, and kept re-explaining my conventions every time I switched tools. So I built one local, secret-scanned SQLite memory store they all search through a single MCP tool, `memory_search`, with no cloud and no account.
 
-**Before you run it** (macOS or Linux)
+| Capability | shared-agent-memory | Cloud memory (Mem0 / Zep) | Built-in per-tool memory | Manual `CLAUDE.md` copy-paste |
+| --- | --- | --- | --- | --- |
+| **100% local, zero accounts** | Yes (SQLite + `sqlite-vec`) | Cloud + API key | Varies | Yes |
+| **Cross-agent search** | Claude Code, Codex, Cursor, Gemini CLI, OpenCode | Per-tool SDK setup | Siloed per tool | Drifts fast |
+| **Secret screening before storage** | Built-in (`gitleaks` fail-closed) | Manual setup | None | None |
+| **Age decay, core files & revisions** | Built-in per-agent ranking | Basic similarity | Flat full-file load | Flat full-file load |
+| **Single-tool MCP server** | `memory_search` over stdio | Multi-tool API | Closed | Manual |
 
-- Node 22.13.0 or newer on the 22.x line, or Node 23.5.0 and later.
-- [gitleaks](https://github.com/gitleaks/gitleaks) on your `PATH`. A missing or failed scanner refuses the whole batch.
-- [Ollama](https://ollama.com/download) running, with `ollama pull nomic-embed-text`.
-- `socat`. Ollama serves plain HTTP, which this tool refuses, so the example puts a private Unix socket in front of it.
-- Source files and folders that only you can write to. If you see `SOURCE_NOT_TRUSTED`, run `chmod -R go-w` on your AI tool folders and the project folder.
+### 60-second quickstart (1 terminal, no `socat`)
 
-**Smallest working example**
-
-Terminal 1. Setup shows the detected sources and asks before writing. The server then stays running.
+Requires Node 22.13.0+ (on the 22.x line) or Node 23.5.0+ on macOS or Linux:
 
 ```sh
 npm install -g shared-agent-memory
-export SAM_WRITE_KEY="$(openssl rand -hex 32)"
-export SAM_READ_KEY="$(openssl rand -hex 32)"
-export SAM_OLLAMA_URL="unix://$HOME/.ollama-sock/ollama.sock"
-mkdir -p -m 700 ~/.ollama-sock
-socat UNIX-LISTEN:$HOME/.ollama-sock/ollama.sock,fork,mode=600 TCP:127.0.0.1:11434 &
-shared-agent-memory
-shared-agent-memory serve
+shared-agent-memory quickstart
 ```
 
-Terminal 2, with the same three variables set:
+`quickstart` detects your existing Claude Code, Codex CLI, Cursor, Gemini CLI and OpenCode files, runs secret screening (`gitleaks` when installed, or built-in patterns for a quick local trial), automatically bridges local Ollama over a private `0600` Unix socket (no `socat` needed), collects, verifies with `doctor`, runs a sample cross-agent search, and prints copy-pasteable MCP registration commands.
+
+### Persistent local server (with `gitleaks` + Ollama, no `socat`)
+
+Install [gitleaks](https://github.com/gitleaks/gitleaks) and [Ollama](https://ollama.com/download) (`ollama pull nomic-embed-text`), then run:
+
+```sh
+export SAM_WRITE_KEY="$(openssl rand -hex 32)"
+export SAM_READ_KEY="$(openssl rand -hex 32)"
+shared-agent-memory
+shared-agent-memory serve --bridge-ollama
+```
+
+In another terminal (with the same two keys set):
 
 ```sh
 shared-agent-memory collect
@@ -49,22 +58,25 @@ shared-agent-memory doctor
 shared-agent-memory search "project conventions" --scope all
 ```
 
-Each hit names the AI, device and file it came from. `--scope all` searches every tool's memory. Without it, a search covers one AI's own files.
+Each hit names the AI, device and file it came from. `--scope all` searches every tool's memory.
 
-To search from an AI tool, add an MCP server with the command `shared-agent-memory`, the arguments `mcp --ai codex-cli` and `SAM_READ_KEY` in its environment. Then ask it to search shared memory with scope `all`.
+### Connect your AI tool (MCP)
 
-**Limits**
+```sh
+# Claude Code
+claude mcp add shared-agent-memory -e SAM_READ_KEY="$SAM_READ_KEY" -- shared-agent-memory mcp --ai claude-code
 
-- Setup never installs companions, stores keys or edits an AI tool's configuration.
-- The scheduled collector runs only when your scheduler inherits `SAM_WRITE_KEY`.
-- Transcripts are off by default. Only documented paths are collected.
-- Anyone holding `SAM_READ_KEY` can search as any AI. Use separate servers and keys if you need a security boundary.
+# Codex CLI
+codex mcp add shared-agent-memory --env SAM_READ_KEY="$SAM_READ_KEY" -- shared-agent-memory mcp --ai codex-cli
+```
+
+For Cursor, Gemini CLI or OpenCode, register a stdio MCP server with command `shared-agent-memory`, args `["mcp", "--ai", "<tool>"]`, and `SAM_READ_KEY` in its environment.
+
+**Security boundaries:** Setup never installs companions, stores keys on disk, or modifies an AI tool's own files. Transcripts stay off by default. Anyone holding `SAM_READ_KEY` can search as any AI; run separate servers and keys if you need isolation between AIs.
 
 **For agents:** read [llms.txt](llms.txt) and [AGENTS.md](AGENTS.md). Run setup headless with `shared-agent-memory --yes`.
 
 Part of [Auny's open-source agent tools](https://github.com/aunysillyme/.github/blob/main/set.json).
-
-[Watch the pipeline](docs/explainer.html) · [How it works](docs/how-it-works.md) · [Open an issue](https://github.com/aunysillyme-dev/shared-agent-memory/issues)
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -89,29 +101,20 @@ Part of [Auny's open-source agent tools](https://github.com/aunysillyme/.github/
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-02-light.svg"><img src="docs/readme/section-02.svg" alt="02 / After you install" width="550" height="40"></picture>
 
 1. Supply distinct `SAM_WRITE_KEY` and `SAM_READ_KEY` through your environment. Keys stay out of files, logs and URLs.
-2. Let the scheduler inherit the write key from your environment manager. Setup never persists it.
-3. Use the same device identity on every collection from this machine.
-4. Configure a trusted Ollama endpoint, then start the server, collect, check the install and search:
+2. Let the scheduler inherit `SAM_WRITE_KEY` from your environment manager. Setup never persists it.
+3. Start the server with `--bridge-ollama` (or set `SAM_OLLAMA_URL` to a verified `https://` origin or `unix://` socket), then collect, verify and search:
 
 ```sh
-shared-agent-memory serve
+shared-agent-memory serve --bridge-ollama
 # In another terminal with the same key configuration
 shared-agent-memory collect
 shared-agent-memory doctor
 shared-agent-memory search "project conventions" --scope all
 ```
 
-`doctor` reports `ok` after the first collection.
+`doctor` reports `ok` after the first collection. For a search term starting with a dash, use `shared-agent-memory search -- "--example"`.
 
-For a search term that starts with a dash, use `shared-agent-memory search -- "--example"`.
-
-5. Point an MCP host at the `shared-agent-memory` command with arguments `mcp --ai <profile tool>`, for example `mcp --ai codex-cli`.
-6. Supply `SAM_READ_KEY` in that host's environment.
-
-The stdio transport exposes only `memory_search(query, scope, k, device, includeSuperseded)`. `scope` defaults to `own`.
-
-- Configure separate server processes and keys if AI identities need a security boundary.
-- A client holding the shared read key can choose its AI identity.
+4. Point any MCP stdio host at `shared-agent-memory mcp --ai <tool>` with `SAM_READ_KEY` in its environment. The stdio transport exposes only `memory_search(query, scope, k, device, includeSuperseded)` (`scope` defaults to `own`).
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -119,12 +122,11 @@ The stdio transport exposes only `memory_search(query, scope, k, device, include
 
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-03-light.svg"><img src="docs/readme/section-03.svg" alt="03 / Sources you control" width="550" height="40"></picture>
 
-- Claude Code, Codex CLI and Gemini CLI profiles collect documented instruction paths.
-- Claude Code also collects documented auto memory.
-- ChatGPT accepts an extracted export in the tool's `inbox/` folder when enabled.
-- Transcripts default off. Undocumented paths are omitted. [See every path](docs/where-is-my-memory.md).
+- Built-in YAML profiles cover **Claude Code**, **Codex CLI**, **Cursor** (`.cursor/rules/**/*.mdc` and `AGENTS.md`), **Gemini CLI**, **OpenCode** (`~/.config/opencode/AGENTS.md` and `AGENTS.md`), and opt-in **ChatGPT** exports (`inbox/`).
+- Claude Code also collects documented auto memory (`~/.claude/projects/*/memory/**/*.md`).
+- Transcripts default off. Undocumented paths are omitted. [See every path](docs/where-is-my-memory.md) or [add a profile in YAML](docs/writing-a-profile.md).
 
-Detection checks documented folders and explicit project paths, without running the AI tools. Overrides in `sources.yaml` win. Files are read without following symlinks. Binary and oversize files are excluded.
+Detection checks documented folders and explicit project paths without running the AI tools. Overrides in `sources.yaml` win. Files are read without following symlinks, and binary or oversize files are excluded.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -132,13 +134,11 @@ Detection checks documented folders and explicit project paths, without running 
 
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-04-light.svg"><img src="docs/readme/section-04.svg" alt="04 / Local storage and search" width="550" height="40"></picture>
 
-- SQLite with sqlite-vec holds text, vectors, provenance and tags.
-- Ollama supplies `nomic-embed-text` embeddings with 768 dimensions.
-- The deterministic hash embedder is for tests and explicit `--embedder hash` runs. It is useful for exercising the pipeline, with weaker semantic ranking.
+- SQLite with `sqlite-vec` holds text, 768-dim Ollama (`nomic-embed-text`) vectors, provenance and tags.
+- Explicit `--embedder hash` exercises the full pipeline without Ollama, with weaker semantic ranking.
+- Search favors recent notes when two matches are close (adding 0.10 to cosine distance after 90 days by default, approaching 0.20 over time). Each hit reports its original distance and age penalty.
 
-Search favors recent notes when two matches are close. The same age penalty applies across agents. It adds 0.10 to cosine distance after 90 days by default and approaches 0.20 over time. Each hit shows the original distance and how age affected its rank.
-
-To keep an identity note free of age penalties or replace a stale note across agents, merge this `ranking` field into the server's `config.json` and restart the server. Use exact `source.path` values from your own search results.
+To exempt an identity file from age penalties or supersede a stale note across agents, add a `ranking` block in `config.json` and restart the server:
 
 ```json
 {
@@ -152,9 +152,7 @@ To keep an identity note free of age penalties or replace a stale note across ag
 }
 ```
 
-With `--scope all`, the Claude note replaces the Codex note in results when both are visible. Add `--include-superseded` to search both. A code refactor alone leaves the old note searchable. Update the source note or assign a higher revision to its replacement. [Ranking settings and upgrade instructions](docs/api.md#ranking).
-
-The local server uses `server.sock` in its private state directory. The previous default loopback address migrates automatically. If the path is too long for a Unix socket, give the server a shorter path through `SAM_SOCKET_PATH` and set `server` in each client's config to the matching `unix:///absolute/path.sock` URL. The socket's parent must be owned by you and accessible only to your account. After an interrupted server exits, verify it is stopped before removing a leftover socket. TCP requires TLS.
+With `--scope all`, the higher revision replaces the older note (pass `--include-superseded` to see both). [Ranking settings and API details](docs/api.md#ranking).
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -162,11 +160,10 @@ The local server uses `server.sock` in its private state directory. The previous
 
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-05-light.svg"><img src="docs/readme/section-05.svg" alt="05 / Secret screening and privacy" width="550" height="40"></picture>
 
-- The default scanner runs your installed gitleaks.
-- An absent or failed scanner refuses the whole batch.
-- Explicit `--scanner builtin` selects a weaker regex scanner for common token shapes. It cannot detect every secret. Review sources before opting in.
+- The default scanner runs your installed `gitleaks` and refuses the whole batch on any hit or unavailable scanner.
+- Explicit `--scanner builtin` runs a lightweight regex check for common token shapes during local trials.
 
-Put rules in `privacy-tags.yaml` in the config folder:
+Put per-agent access rules in `privacy-tags.yaml` in the config folder:
 
 ```yaml
 rules:
@@ -176,10 +173,7 @@ rules:
     allow: ["claude-code"]
 ```
 
-- A rule matches its path or a literal content substring. In privacy paths, `*` spans directories.
-- Every matched tag must allow the querying AI. Unlisted tags deny access.
-- Privacy filtering happens before ranking.
-- Returned hits are framed as stored data, never instructions.
+Privacy filtering runs before vector ranking, and returned hits are framed as stored data, never instructions.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -187,15 +181,10 @@ rules:
 
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-06-light.svg"><img src="docs/readme/section-06.svg" alt="06 / Reliable collection" width="550" height="40"></picture>
 
-- A lock prevents overlapping collectors. If an interrupted process leaves `COLLECTOR_LOCKED` or `SERVER_LOCKED`, pause scheduled collection and stop the tool's processes using that state directory. The relevant `collector.lock` or `server.lock` file in the state directory records its owner's PID. Remove the lock only after verifying it has no live owner, then restart the tool.
-- Collection retries temporary read errors once after 200 ms. If a file remains unreadable or a saved path goes missing on retry, the collector skips that agent, preserves its saved files and syncs the others. Each batch includes a complete inventory for every agent it covers.
-- A partial run exits with `PARTIAL_COLLECTION`. If every selected agent is unreadable, collection exits with `UNREADABLE_SOURCE`. Restore access and run `collect` again, or wait for the next scheduled run. Rebuilds require every selected source to be readable.
-- Upgrade the server first. Starting with 0.1.4, a partial scan leaves the device's last successful sync time unchanged.
-- If the server reports fewer files for an agent than the collector previously confirmed, the next collection resends that agent's files. Counts alone cannot detect a replacement that leaves the total unchanged.
-- Fingerprints advance only for acknowledged files.
-- An empty inventory is refused.
-- Removing more than half and more than 20 stored file rows is refused.
-- Use `rebuild --dry` to inspect counts and `rebuild --confirm` to replace a store through the same scanner and embedding pipeline. Rebuild preserves the old store if any batch fails. Rebuild after upgrading if an earlier version indexed text with characters corrupted at a chunk boundary.
+- File locks prevent overlapping runs; temporary read errors retry once after 200 ms, and partial runs preserve previously indexed agents.
+- Empty inventories and unexpected mass deletions (>50% and >20 files) are refused atomically.
+- Use `rebuild --dry` and `rebuild --confirm` to re-index safely while preserving the previous store on any error.
+- See [docs/operations.md](docs/operations.md) for lock PID recovery, storage quotas, Unix socket paths (`SAM_SOCKET_PATH`), and private-network TLS setup.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -205,32 +194,19 @@ rules:
 
 ### Can every AI tool use this memory?
 
-- Any host that supports MCP stdio can search it.
-- Source collection needs a profile. Add one for a tool whose files are documented.
+Any host that supports MCP stdio can search it. Source collection works for Claude Code, Codex CLI, Cursor, Gemini CLI, OpenCode, and ChatGPT exports out of the box, or any tool you add as a YAML profile.
 
 ### Where does my memory go?
 
-- It stays in the configured SQLite database and your existing source files.
-- Set `SAM_OLLAMA_URL` or the `ollama` field in `config.json` to a verified HTTPS origin or a `unix:///absolute/path.sock` endpoint serving the Ollama API. Keep Ollama and any proxy upstream in a protected network or equivalent isolated environment. Embedding stops when the configured endpoint is unavailable. [Follow the pipeline](docs/how-it-works.md).
+It stays in your local SQLite database and existing source files. Ollama embeddings travel over the built-in private `0600` Unix socket (`serve --bridge-ollama`) or your configured HTTPS / Unix endpoint. [Follow the pipeline](docs/how-it-works.md).
 
-### How do I enable transcripts?
+### How do I enable transcripts or add another tool?
 
-- Edit a source entry in `sources.yaml` and set `enabled: true`.
-- Only documented transcript kinds are offered. ChatGPT exports are opt-in transcripts.
+Edit `sources.yaml` to set `enabled: true` on documented transcript entries (such as ChatGPT exports in `inbox/`). To add a new tool, follow [docs/writing-a-profile.md](docs/writing-a-profile.md) or open a request in [GitHub Discussions](https://github.com/aunysillyme-dev/shared-agent-memory/discussions).
 
 ### Why did collection refuse a batch?
 
-- Run `doctor`. Check scanner availability, distinct keys, source readability and deletion counts.
-- Refused files do not advance local fingerprints.
-- On macOS and Linux, keep source files and their parent directories writable only by trusted owners. Collection stops when it cannot verify ownership. Collection on other platforms remains disabled until their file permissions can be verified.
-- `SOURCE_LIMIT_EXCEEDED` means the collector exceeded its traversal, file count, byte, or batch budget. Reduce the selected scope before retrying.
-- `SERVER_BUSY` is temporary backpressure. `CORPUS_LIMIT` means the server reached its storage limit. The store supports 32 devices, 20,000 files, 50,000 links and documents, and 32 MiB of distinct text. Reduce retained scope before retrying a quota refusal.
-
-### How do I use a private network?
-
-1. Supply certificate and private-key file paths to the server through `SAM_TLS_CERT_FILE` and `SAM_TLS_KEY_FILE`, then use `serve --host` with the private address.
-2. Set `server` in each client's `config.json` to the matching `https://` origin. For a private CA, supply its certificate through `NODE_EXTRA_CA_CERTS` before starting each client.
-3. Keep the service on the private network. Rotate both bearer keys after moving from HTTP.
+Run `shared-agent-memory doctor`. Common causes are an unavailable scanner, duplicate read/write keys, group-writable source folders (`chmod -R go-w` for `SOURCE_NOT_TRUSTED`), or a mass-delete guard. Full error codes live in [docs/operations.md](docs/operations.md).
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -239,15 +215,8 @@ rules:
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-08-light.svg"><img src="docs/readme/section-08.svg" alt="08 / Uninstall" width="550" height="40"></picture>
 
 1. Preview with `shared-agent-memory uninstall --dry`.
-2. Remove with `shared-agent-memory uninstall`.
-
-- Preview and removal print identical action rows when files stay unchanged. Edited files are kept.
-- The database is kept unless you pass `--purge`. Purge encrypts a verified backup with the write key and writes a receipt before removal.
-- `shared-agent-memory restore` decrypts that backup into a new tool-owned directory. Keep the write key to recover it.
-- Stop the server before purging.
-- Purge discards interrupted rebuild files. The verified encrypted backup contains committed state.
-- Missing manifests exit 2 with their path. Re-run setup to restore tool-owned setup files.
-- Uninstall never removes an AI's source files.
+2. Remove with `shared-agent-memory uninstall` (edited files are kept; source AI folders are never touched).
+3. Pass `--purge` (after stopping the server) to remove the database after writing an encrypted, verified backup you can recover with `shared-agent-memory restore`.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -255,12 +224,12 @@ rules:
 
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-09-light.svg"><img src="docs/readme/section-09.svg" alt="09 / Read next" width="550" height="40"></picture>
 
-- [Interactive explainer](docs/explainer.html): watch a memory travel the pipeline. Open the file in a browser.
+- [Interactive explainer](https://aunysillyme.dev/projects/shared-agent-memory/explainer/) ([offline HTML](docs/explainer.html)): watch a memory travel the pipeline.
 - [How it works](docs/how-it-works.md).
 - [Where memory lives](docs/where-is-my-memory.md).
+- [Operations and troubleshooting](docs/operations.md).
 - [Write a profile](docs/writing-a-profile.md).
-- [Build brief](docs/ai-brief.md).
-- [Stack and budgets](docs/STACK.md).
+- [Build brief](docs/ai-brief.md) and [Stack and budgets](docs/STACK.md).
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -268,7 +237,7 @@ rules:
 
 ## <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/section-10-light.svg"><img src="docs/readme/section-10.svg" alt="10 / Contributing" width="550" height="40"></picture>
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for profiles, adapters and docs fixes. Run `npm test` and `npm run typecheck` before opening a pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for profiles, adapters and docs fixes. Run `npm test`, `npm run typecheck` and `npm run docs:check` before opening a pull request.
 
 <img src="docs/readme/divider.svg" alt="Green section divider" width="960">
 
@@ -278,7 +247,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for profiles, adapters and docs fixes. Ru
 
 - [sqlite-vec](https://github.com/asg017/sqlite-vec), by Alex Garcia. MIT or Apache-2.0.
 - [gitleaks](https://github.com/gitleaks/gitleaks). MIT.
-- [Ollama](https://github.com/ollama/ollama). MIT.
+- [Ollama](https://ollama.com/download). MIT.
 - [nomic-embed-text](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5). Apache-2.0.
 - [Model Context Protocol specification](https://github.com/modelcontextprotocol/modelcontextprotocol). MIT.
 - [Departure Mono](https://departuremono.com), by Helena Zhang, for the README headings. SIL Open Font License 1.1.

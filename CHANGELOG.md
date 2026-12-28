@@ -4,6 +4,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- Add `shared-agent-memory quickstart` for 1-terminal local onboarding with automatic source detection, ephemeral in-memory trial keys, built-in local Ollama bridging, doctor check, sample cross-agent search, and copy-pasteable MCP client snippets.
+- Add `shared-agent-memory serve --bridge-ollama` to expose local loopback Ollama over a private `0600` Unix socket with no external `socat` dependency.
+- Add official YAML source profiles and synthetic fixtures for Cursor (`.cursor/rules/**/*.mdc` and `AGENTS.md`) and OpenCode (`~/.config/opencode/AGENTS.md` and `AGENTS.md`).
+- Add a one-time interactive TTY GitHub star tip after successful `quickstart`, `doctor`, or cross-agent `search --scope all` (suppressed in CI, MCP, non-TTY, or `SAM_NO_STAR_PROMPT=1`).
+- Add `docs/README.zh-CN.md`, `docs/operations.md`, and a comparison table + live explainer link in `README.md`.
+
 ## [0.2.0] - 2026-12-24
 
 Upgrade the server first, then the collectors. Existing notes start aging at upgrade. To backfill earlier file dates, run `shared-agent-memory rebuild --dry` and then `shared-agent-memory rebuild --confirm` on each device. [Configure ranking and core files](https://github.com/aunysillyme-dev/shared-agent-memory/blob/v0.2.0/docs/api.md#ranking).

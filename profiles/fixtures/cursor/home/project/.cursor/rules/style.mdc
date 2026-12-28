@@ -1,0 +1,8 @@
+---
+description: Synthetic project rule fixture for Cursor
+globs: "**/*.js"
+alwaysApply: true
+---
+# Cursor Project Rules
+
+Keep fixtures synthetic and concise.

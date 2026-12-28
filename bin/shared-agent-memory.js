@@ -6,11 +6,11 @@ const help = [
   'shared-agent-memory ' + VERSION,
   'Usage: shared-agent-memory [command] [options]',
   'Use search -- <query> when your query starts with a dash.',
-  'Commands: setup, detect, collect, serve, search, mcp, doctor, rebuild, uninstall, restore',
-  'Options: --help, --version, --host <address>, --port <port>, --ai <name>, --scope <own|name|all>, --k <count>, --device <name>, --include-superseded, --embedder <ollama|hash>, --scanner <gitleaks|builtin>, --yes, --no-activate, --dry, --purge, --confirm',
+  'Commands: setup, quickstart, detect, collect, serve, search, mcp, doctor, rebuild, uninstall, restore',
+  'Options: --help, --version, --host <address>, --port <port>, --bridge-ollama, --ai <name>, --scope <own|name|all>, --k <count>, --device <name>, --query <text>, --include-superseded, --embedder <ollama|hash>, --scanner <gitleaks|builtin>, --yes, --no-activate, --dry, --purge, --confirm',
   'Keys: SAM_WRITE_KEY and SAM_READ_KEY, supplied through the environment.',
 ].join('\n') + '\n';
-const commands = new Set(['setup','detect','collect','serve','search','mcp','doctor','rebuild','uninstall','restore']);
+const commands = new Set(['setup','quickstart','detect','collect','serve','search','mcp','doctor','rebuild','uninstall','restore']);
 
 function parseCommand() {
   try {
@@ -19,9 +19,9 @@ function parseCommand() {
       options: {
         help: {type:'boolean'}, version: {type:'boolean'}, yes: {type:'boolean'},
         'no-activate': {type:'boolean'}, dry: {type:'boolean'}, purge: {type:'boolean'},
-        confirm: {type:'boolean'}, host: {type:'string'}, port: {type:'string'},
+        confirm: {type:'boolean'}, 'bridge-ollama': {type:'boolean'}, host: {type:'string'}, port: {type:'string'},
         ai: {type:'string'}, scope: {type:'string'}, k: {type:'string'},
-        device: {type:'string'}, 'include-superseded': {type:'boolean'}, embedder: {type:'string'}, scanner: {type:'string'},
+        device: {type:'string'}, query: {type:'string'}, 'include-superseded': {type:'boolean'}, embedder: {type:'string'}, scanner: {type:'string'},
       },
     });
   } catch {
@@ -43,12 +43,22 @@ try {
     const {loadConfig} = await import('../src/collector/02-load-config.js');
     const config = loadConfig(process.env, undefined, {readFiles: !['uninstall','restore'].includes(command)});
     const {host,port,embedder,scanner} = flags;
-    const options = {host,port,embedder,scanner};
+    const options = {host,port,embedder,scanner,bridgeOllama:flags['bridge-ollama']};
 
     switch (command) {
       case 'setup': {
         const {setup} = await import('../src/ops/setup.js');
         await setup(config,{yes:flags.yes,noActivate:flags['no-activate'],...options});
+        break;
+      }
+      case 'quickstart': {
+        const {quickstart} = await import('../src/ops/quickstart.js');
+        const result = await quickstart(config,{yes:flags.yes ?? true,noActivate:flags['no-activate'] ?? true,embedder,scanner,query:flags.query});
+        console.log(JSON.stringify(result,null,2));
+        if (result.ok) {
+          const {maybePrintStarTip} = await import('../src/ops/star-prompt.js');
+          maybePrintStarTip(config.stateDir);
+        }
         break;
       }
       case 'detect': {
@@ -80,7 +90,12 @@ try {
           includeSuperseded: flags['include-superseded'],
           ...(flags.device ? {device:flags.device} : {}),
         });
-        console.log(JSON.stringify(await request(config.server,'/search',config.readKey,query)));
+        const response = await request(config.server,'/search',config.readKey,query);
+        console.log(JSON.stringify(response));
+        if (query.scope === 'all' && Array.isArray(response?.hits) && response.hits.length > 0) {
+          const {maybePrintStarTip} = await import('../src/ops/star-prompt.js');
+          maybePrintStarTip(config.stateDir);
+        }
         break;
       }
       case 'mcp': {
@@ -93,6 +108,10 @@ try {
         const result = await doctor(config,options);
         console.log(JSON.stringify(result));
         if (!result.summary.ok) process.exitCode = 1;
+        else {
+          const {maybePrintStarTip} = await import('../src/ops/star-prompt.js');
+          maybePrintStarTip(config.stateDir);
+        }
         break;
       }
       case 'rebuild': {

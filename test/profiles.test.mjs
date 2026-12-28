@@ -4,7 +4,7 @@ import {loadProfiles,validateSchema} from '../src/profiles/loader.js';import {de
 import {SOURCE_LIMITS,sourceWalkBudget} from '../src/collector/source-limits.js';
 const profiles=loadProfiles();
 test('profiles validate and fixtures follow documented layouts',()=>{
- assert.equal(profiles.length,4);
+ assert.equal(profiles.length,6);
  for(const p of profiles){const home=path.resolve('profiles/fixtures',p.tool,'home');const results=detect([p],{home,project:home+'/project',configDir:home,platform:'linux'});assert.ok(results.some(s=>s.present),p.tool);assert.ok(results.filter(s=>s.kind==='transcripts').every(s=>!s.enabled));}
 });
 test('profile schema rejects bad kinds and transcript defaults',()=>{

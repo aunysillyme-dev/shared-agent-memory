@@ -1,7 +1,7 @@
 {
   "name": "shared-agent-memory",
-  "version": "0.2.0",
-  "description": "Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory",
+  "version": "0.3.0",
+  "description": "Shared memory for AI coding agents: local, secret-scanned SQLite vector store and MCP search shared across Claude Code, Codex, Cursor, Gemini CLI and OpenCode",
   "type": "module",
   "bin": {
     "shared-agent-memory": "bin/shared-agent-memory.js"
@@ -14,6 +14,7 @@
     "steps/",
     "docs/",
     "!docs/readme/",
+    "!docs/README.zh-CN.md",
     "!docs/shared-agent-memory-trailer.gif",
     "!docs/shared-agent-memory-trailer.mp4",
     "scripts/gen-docs.mjs",
@@ -76,6 +77,9 @@
     "nomic-embed-text",
     "chatgpt",
     "ai-coding",
-    "agents-md"
+    "agents-md",
+    "cursor",
+    "opencode",
+    "mem0-alternative"
   ]
 }
