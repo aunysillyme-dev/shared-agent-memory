@@ -13,6 +13,16 @@ Folder environment override: CLAUDE_CONFIG_DIR.
 
 [Official source](https://code.claude.com/docs/en/memory). Checked 2026-12-03, documentation snapshot, by shared-agent-memory.
 
+## cursor
+
+Storage: local. Format: markdown. Adapter: text.
+
+- instructions: on. Paths: {"darwin":["{project}/.cursor/rules/**/*.mdc","{project}/AGENTS.md"],"linux":["{project}/.cursor/rules/**/*.mdc","{project}/AGENTS.md"],"win32":["{project}/.cursor/rules/**/*.mdc","{project}/AGENTS.md"]}.
+
+Folder environment override: none documented in this profile.
+
+[Official source](https://cursor.com/docs/context/rules). Checked 2026-12-28, documentation snapshot, by shared-agent-memory.
+
 ## gemini-cli
 
 Storage: local. Format: markdown. Adapter: text.
@@ -42,3 +52,13 @@ Storage: local. Format: markdown. Adapter: text.
 Folder environment override: CODEX_HOME.
 
 [Official source](https://learn.chatgpt.com/docs/agent-configuration/agents-md). Checked 2026-12-03, documentation snapshot, by shared-agent-memory.
+
+## opencode
+
+Storage: local. Format: markdown. Adapter: text.
+
+- instructions: on. Paths: {"darwin":["~/.config/opencode/AGENTS.md","{project}/AGENTS.md"],"linux":["~/.config/opencode/AGENTS.md","{project}/AGENTS.md"],"win32":["~/.config/opencode/AGENTS.md","{project}/AGENTS.md"]}.
+
+Folder environment override: none documented in this profile.
+
+[Official source](https://opencode.ai/docs/rules). Checked 2026-12-28, documentation snapshot, by shared-agent-memory.

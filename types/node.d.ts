@@ -8,6 +8,7 @@ declare module 'node:os' { const os: any; export default os; }
 declare module 'node:crypto' { const crypto: any; export default crypto; }
 declare module 'node:http' { const http: any; export default http; }
 declare module 'node:https' { const https: any; export default https; }
+declare module 'node:net' { const net: any; export default net; }
 declare module 'node:url' {
   export function fileURLToPath(value: URL | string): string;
   export function pathToFileURL(value: string): URL;

@@ -1,0 +1,19 @@
+# User Rules live in Cursor settings and are not documented as a stable file path. Plain .md files in .cursor/rules are ignored by the Cursor rules system per the source; transcripts are omitted because no on-disk layout is specified.
+tool: "cursor"
+lab: "cursor"
+storage: "local"
+kinds:
+  instructions:
+    default: "on"
+    paths:
+      darwin: ["{project}/.cursor/rules/**/*.mdc", "{project}/AGENTS.md"]
+      linux: ["{project}/.cursor/rules/**/*.mdc", "{project}/AGENTS.md"]
+      win32: ["{project}/.cursor/rules/**/*.mdc", "{project}/AGENTS.md"]
+path_env: null
+format: "markdown"
+adapter: "text"
+source_doc: "https://cursor.com/docs/context/rules"
+verified:
+  version: "documentation snapshot"
+  date: "2026-12-28"
+  by: "shared-agent-memory"

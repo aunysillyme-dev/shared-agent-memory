@@ -2,6 +2,7 @@ import {rankingPolicy} from '../search/ranking-policy.js';
 import {lock} from '../collector/01-lock.js';
 import path from 'node:path';import crypto from 'node:crypto';
 import { listener } from './listener.js';
+import { startOllamaBridge } from './ollama-bridge.js';
 import { discardRebuildArtifacts } from '../ops/rebuild-artifacts.js';
 import {sqliteStore} from '../adapters/stores/sqlite-vec.js';import {hashEmbedder} from '../adapters/embedders/hash.js';import {ollamaEmbedder} from '../adapters/embedders/ollama.js';import {builtinScanner} from '../adapters/scanners/builtin.js';import {gitleaksScanner} from '../adapters/scanners/gitleaks.js';
 import {authorizeWrite} from './15-authorize-write.js';import {authorizeRead} from '../search/26-authorize-read.js';import {privacyRules} from './22-privacy.js';import {ingest} from './pipeline.js';import {validate} from './16-validate.js';import {search} from '../search/search.js';import {freshness} from '../ops/31-freshness.js';import {LIMITS} from '../lib/constants.js';import {demand,SamError} from '../lib/errors.js';
@@ -22,8 +23,24 @@ async function body(req,check){
 export async function serve(config,options={}){
  demand(config.writeKey&&config.readKey,'MISSING_KEYS');demand(config.writeKey!==config.readKey,'KEYS_MUST_DIFFER');
  const ranking=rankingPolicy(config.ranking);
- const {embedder,scanner}=adapters(config,options);const rules=privacyRules(config.privacy);const release=lock(config.stateDir,'server.lock');let store;
- try{discardRebuildArtifacts(config.stateDir);store=sqliteStore(config.database,embedder.id);store.retag(rules);}catch(e){if(store)store.close();release();throw e;}
+ let bridge=null;
+ let activeConfig=config;
+ if(options.bridgeOllama&&options.embedder!=='hash'&&!config.ollamaAddress){
+  bridge=await startOllamaBridge(config.stateDir);
+  activeConfig={...config,ollamaAddress:bridge.url};
+ }
+ let release;
+ let store;
+ let embedder,scanner,rules;
+ try{
+  ({embedder,scanner}=adapters(activeConfig,options));rules=privacyRules(activeConfig.privacy);release=lock(activeConfig.stateDir,'server.lock');
+  discardRebuildArtifacts(activeConfig.stateDir);store=sqliteStore(activeConfig.database,embedder.id);store.retag(rules);
+ }catch(e){
+  if(store)store.close();
+  if(release)release();
+  if(bridge)await bridge.close();
+  throw e;
+ }
  const context={store,embedder,scanner,rules,ranking};const sessions=new Map();
  const mutate=mutationQueue();
  const reserveWrite=requestSlots(SERVER_LIMITS.mutations),reserveRead=requestSlots(SERVER_LIMITS.reads);
@@ -106,7 +123,7 @@ export async function serve(config,options={}){
    for(const [id,s] of sessions)if(Date.now()-s.created>LIMITS.staleHours*3600000)finishSession(id);
   }).catch(()=>{}).finally(()=>{cleanupPending=false;});
  },60000);timer.unref();
- server.on('close',()=>{clearInterval(timer);try{for(const id of sessions.keys())finishSession(id);}finally{try{store.close();}finally{release();}}});
+ server.on('close',()=>{clearInterval(timer);try{for(const id of sessions.keys())finishSession(id);}finally{try{store.close();}finally{release();if(bridge)bridge.close().catch(()=>{});}}});
  try{await new Promise((resolve,reject)=>{server.once('error',reject);listen(resolve);});}catch(e){server.close();throw e;}
  return server;
 }

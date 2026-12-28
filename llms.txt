@@ -1,14 +1,16 @@
 # shared-agent-memory
 
-> Shared memory for AI coding agents: installs a collector, a local SQLite vector store and one MCP search tool so Claude Code, Codex and Gemini CLI share memory.
+> Shared memory for AI coding agents: local, secret-scanned SQLite vector store and MCP search shared across Claude Code, Codex, Cursor, Gemini CLI and OpenCode
 
 ## Guides
 
-- [README](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/README.md): Install and use.
+- [README](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/README.md): 60-second quickstart, comparison, install and MCP setup.
+- [简体中文 README](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/README.zh-CN.md): Chinese overview and quickstart.
+- [Interactive explainer](https://aunysillyme.dev/projects/shared-agent-memory/explainer/): Live interactive pipeline walkthrough.
 - [Pipeline](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/how-it-works.md): Generated step flow.
-- [Profiles](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/where-is-my-memory.md): Source locations.
+- [Profiles](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/where-is-my-memory.md): Documented source locations (Claude Code, Codex CLI, Cursor, Gemini CLI, OpenCode, ChatGPT).
+- [Operations](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/operations.md): Lock recovery, partial collections, quotas and TLS.
 - [HTTP and MCP](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/api.md): Search, age penalties, core memories and revisions.
-- [Explainer](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/explainer.html): Interactive page of the pipeline.
 - [Build brief](https://github.com/aunysillyme-dev/shared-agent-memory/blob/main/docs/ai-brief.md): Implementation contract.
 
 ## Optional

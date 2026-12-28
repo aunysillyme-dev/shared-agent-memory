@@ -1,0 +1,19 @@
+# Claude Code fallback paths (~/.claude/CLAUDE.md and CLAUDE.md) are already collected by the claude-code profile. Learned memory and transcripts are omitted because this source does not specify their on-disk layout.
+tool: "opencode"
+lab: "opencode"
+storage: "local"
+kinds:
+  instructions:
+    default: "on"
+    paths:
+      darwin: ["~/.config/opencode/AGENTS.md", "{project}/AGENTS.md"]
+      linux: ["~/.config/opencode/AGENTS.md", "{project}/AGENTS.md"]
+      win32: ["~/.config/opencode/AGENTS.md", "{project}/AGENTS.md"]
+path_env: null
+format: "markdown"
+adapter: "text"
+source_doc: "https://opencode.ai/docs/rules"
+verified:
+  version: "documentation snapshot"
+  date: "2026-12-28"
+  by: "shared-agent-memory"
