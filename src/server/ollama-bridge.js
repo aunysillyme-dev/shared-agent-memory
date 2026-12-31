@@ -63,16 +63,16 @@ export async function startOllamaBridge(stateDir, { port = 11434 } = {}) {
     upstream.on('close', () => client.destroy());
   });
 
-  await new Promise((resolve, reject) => {
+  await /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(socketPath, () => {
       try { fs.chmodSync(socketPath, 0o600); resolve(); }
       catch (err) { reject(err); }
     });
-  });
+  }));
 
   let closed = false;
-  const close = () => new Promise((resolve) => {
+  const close = () => /** @type {Promise<void>} */ (new Promise((resolve) => {
     if (closed) return resolve();
     closed = true;
     for (const s of sockets) s.destroy();
@@ -81,7 +81,7 @@ export async function startOllamaBridge(stateDir, { port = 11434 } = {}) {
       if (tempDir) { try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {} }
       resolve();
     });
-  });
+  }));
 
   return { url: socketUrl(socketPath), socketPath, close };
 }
