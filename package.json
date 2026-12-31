@@ -1,6 +1,6 @@
 {
   "name": "shared-agent-memory",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Shared memory for AI coding agents: local, secret-scanned SQLite vector store and MCP search shared across Claude Code, Codex, Cursor, Gemini CLI and OpenCode",
   "type": "module",
   "bin": {

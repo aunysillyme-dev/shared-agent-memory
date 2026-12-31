@@ -4,6 +4,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-31
+
+Includes all `0.3.0` additions (1-terminal `quickstart`, built-in `0600` `--bridge-ollama` socket bridge, Cursor and OpenCode profiles, interactive star tip, and Chinese/operations docs).
+
+### Fixed
+
+- Annotate void `Promise` constructors in `src/server/ollama-bridge.js` for TypeScript 7.0.2 `checkJs` compatibility in release CI.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added
